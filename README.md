@@ -7,7 +7,7 @@ Petshashto v2 is built with **PHP 8.2, Laravel 12, MariaDB 10.4 / MySQL (`petsha
 
 ---
 
-## Phase 0 Scope (Viva 1 Deliverable)
+## Phase 0 Scope
 
 Phase 0 implements the foundational **Botanical Clinical Atelier** editorial design system, database schema, and three vertical slices ready for live demonstration:
 
