@@ -1,0 +1,285 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Pet;
+use App\Models\User;
+use App\Models\VetProfile;
+use App\Support\PetshashtoTaxonomy;
+use Illuminate\Database\Seeder;
+
+class DatabaseSeeder extends Seeder
+{
+    public function run(): void
+    {
+        // 1. Admin
+        User::create([
+            'name' => 'Petshashto Admin',
+            'email' => 'admin@petshashto.bd',
+            'phone' => '+880 1700-000001',
+            'district' => 'Dhaka',
+            'thana_area' => 'Banani',
+            'address' => 'Road 11, Banani, Dhaka',
+            'role' => 'admin',
+            'password' => 'password',
+        ]);
+
+        // 2. Pet Parents
+        $farhana = User::create([
+            'name' => 'Farhana Rahman',
+            'email' => 'farhana@petshashto.bd',
+            'phone' => '+880 1711-223344',
+            'district' => 'Dhaka',
+            'thana_area' => 'Dhanmondi',
+            'address' => 'House 18, Road 9/A, Dhanmondi, Dhaka',
+            'role' => 'owner',
+            'password' => 'password',
+        ]);
+
+        $tanvir = User::create([
+            'name' => 'Tanvir Ahmed',
+            'email' => 'tanvir@petshashto.bd',
+            'phone' => '+880 1812-556677',
+            'district' => 'Dhaka',
+            'thana_area' => 'Uttara',
+            'address' => 'Sector 7, Road 12, Uttara, Dhaka',
+            'role' => 'owner',
+            'password' => 'password',
+        ]);
+
+        // 3. Pets (including 1 soft-deleted archived pet example; zero binary files required on disk)
+        Pet::create([
+            'owner_id' => $farhana->id,
+            'name' => 'Milo',
+            'species' => 'Cat',
+            'breed' => 'Persian Longhair',
+            'dob' => now()->subMonths(26)->toDateString(),
+            'age_months' => 26,
+            'gender' => 'Male',
+            'weight_kg' => 3.70,
+            'allergies' => 'Penicillin',
+            'neutered' => true,
+            'microchip_no' => null,
+        ]);
+
+        Pet::create([
+            'owner_id' => $farhana->id,
+            'name' => 'Bella',
+            'species' => 'Cat',
+            'breed' => 'Local Deshi',
+            'dob' => now()->subMonths(14)->toDateString(),
+            'age_months' => 14,
+            'gender' => 'Female',
+            'weight_kg' => 2.90,
+            'allergies' => null,
+            'neutered' => true,
+            'microchip_no' => null,
+        ]);
+
+        $rio = Pet::create([
+            'owner_id' => $farhana->id,
+            'name' => 'Rio',
+            'species' => 'Bird',
+            'breed' => 'Cockatiel',
+            'dob' => now()->subMonths(8)->toDateString(),
+            'age_months' => 8,
+            'gender' => 'Male',
+            'weight_kg' => 0.10,
+            'allergies' => null,
+            'neutered' => false,
+            'microchip_no' => null,
+        ]);
+        $rio->delete();
+
+        Pet::create([
+            'owner_id' => $tanvir->id,
+            'name' => 'Rex',
+            'species' => 'Dog',
+            'breed' => 'German Shepherd',
+            'dob' => now()->subMonths(30)->toDateString(),
+            'age_months' => 30,
+            'gender' => 'Male',
+            'weight_kg' => 28.50,
+            'allergies' => 'Sulfonamides',
+            'neutered' => false,
+            'microchip_no' => '985112004819201',
+        ]);
+
+        Pet::create([
+            'owner_id' => $tanvir->id,
+            'name' => 'Coco',
+            'species' => 'Rabbit/Exotic',
+            'breed' => 'Dutch Rabbit',
+            'dob' => now()->subMonths(10)->toDateString(),
+            'age_months' => 10,
+            'gender' => 'Female',
+            'weight_kg' => 1.60,
+            'allergies' => null,
+            'neutered' => false,
+            'microchip_no' => null,
+        ]);
+
+        // 4. Five Veterinarians across 4 districts (Active Paid, Trial, Expired, Suspended)
+        $vetsData = [
+            [
+                'name' => 'Dr. Mahmudul Hasan',
+                'email' => 'mahmud@petshashto.bd',
+                'phone' => '+880 1715-889900',
+                'district' => 'Dhaka',
+                'thana_area' => 'Dhanmondi',
+                'degree' => 'DVM (BAU), MS in Medicine',
+                'specialty' => 'Feline & Small Animal Medicine',
+                'clinic_name' => 'Dhanmondi Pet Care & Wellness Center',
+                'clinic_address' => 'Satmasjid Road, House 44, Dhanmondi, Dhaka',
+                'offers_clinic' => true,
+                'clinic_fee' => 600,
+                'offers_online' => true,
+                'online_fee' => 450,
+                'offers_home_visit' => true,
+                'home_visit_fee' => 1400,
+                'slots_per_window' => 3,
+                'is_suspended' => false,
+                'listing_plan_type' => 'paid',
+                'listing_expires_at' => now()->addDays(24),
+                'bio' => '9+ years treating Persian/Deshi cats and indoor dogs across Dhanmondi and Dhaka.',
+                'species' => ['Cat', 'Dog'],
+                'services' => ['Wellness Exam', 'Vaccination', 'Deworming', 'Dermatology'],
+            ],
+            [
+                'name' => 'Dr. Farzana Karim',
+                'email' => 'farzana@petshashto.bd',
+                'phone' => '+880 1911-334455',
+                'district' => 'Dhaka',
+                'thana_area' => 'Gulshan',
+                'degree' => 'DVM, MS in Surgery',
+                'specialty' => 'Surgery, Avian & Exotic Care',
+                'clinic_name' => 'Gulshan Companion & Exotic Vet',
+                'clinic_address' => 'Road 71, Gulshan-2, Dhaka',
+                'offers_clinic' => true,
+                'clinic_fee' => 700,
+                'offers_online' => true,
+                'online_fee' => 500,
+                'offers_home_visit' => false,
+                'home_visit_fee' => 1500,
+                'slots_per_window' => 3,
+                'is_suspended' => false,
+                'listing_plan_type' => 'paid',
+                'listing_expires_at' => now()->addDays(18),
+                'bio' => 'Soft-tissue surgery, rabbit/bird wellness, and post-operative recovery protocols.',
+                'species' => ['Cat', 'Dog', 'Bird', 'Rabbit/Exotic'],
+                'services' => ['Wellness Exam', 'Spay / Neuter', 'Soft-Tissue Surgery', 'Avian / Exotic Care'],
+            ],
+            [
+                'name' => 'Dr. Rafiqul Islam',
+                'email' => 'rafiq@petshashto.bd',
+                'phone' => '+880 1755-667788',
+                'district' => 'Sylhet',
+                'thana_area' => 'Zindabazar',
+                'degree' => 'DVM (SAU)',
+                'specialty' => 'Small Animal Medicine & Dermatology',
+                'clinic_name' => 'Sylhet Paws & Pet Health Point',
+                'clinic_address' => 'East Zindabazar Main Road, Sylhet',
+                'offers_clinic' => true,
+                'clinic_fee' => 450,
+                'offers_online' => true,
+                'online_fee' => 300,
+                'offers_home_visit' => true,
+                'home_visit_fee' => 1000,
+                'slots_per_window' => 4,
+                'is_suspended' => false,
+                'listing_plan_type' => 'trial',
+                'listing_expires_at' => now()->addDays(22),
+                'bio' => 'Serving Sylhet pet families with preventive immunizations and Tele-Vet care.',
+                'species' => ['Cat', 'Dog'],
+                'services' => ['Wellness Exam', 'Vaccination', 'Deworming', 'Grooming & Hygiene'],
+            ],
+            [
+                'name' => 'Dr. Nusrat Jahan',
+                'email' => 'nusrat@petshashto.bd',
+                'phone' => '+880 1833-778899',
+                'district' => 'Chattogram',
+                'thana_area' => 'Khulshi',
+                'degree' => 'DVM (CVASU)',
+                'specialty' => 'Companion Animal Diagnostics',
+                'clinic_name' => 'Khulshi Vet Diagnostic Clinic',
+                'clinic_address' => 'South Khulshi Road 2, Chattogram',
+                'offers_clinic' => true,
+                'clinic_fee' => 550,
+                'offers_online' => true,
+                'online_fee' => 400,
+                'offers_home_visit' => false,
+                'home_visit_fee' => 1200,
+                'slots_per_window' => 3,
+                'is_suspended' => false,
+                'listing_plan_type' => 'paid',
+                'listing_expires_at' => now()->subDays(5), // Expired: hidden from directory
+                'bio' => 'CVASU graduate providing diagnostic workups and rabbit care in Chattogram.',
+                'species' => ['Cat', 'Dog', 'Rabbit/Exotic'],
+                'services' => ['Wellness Exam', 'Diagnostics / Lab'],
+            ],
+            [
+                'name' => 'Dr. Kamrul Islam',
+                'email' => 'kamrul@petshashto.bd',
+                'phone' => '+880 1611-220099',
+                'district' => 'Dhaka',
+                'thana_area' => 'Motijheel',
+                'degree' => 'DVM',
+                'specialty' => 'General Practice',
+                'clinic_name' => 'Motijheel Companion Clinic',
+                'clinic_address' => 'Dilkusha C/A, Motijheel, Dhaka',
+                'offers_clinic' => true,
+                'clinic_fee' => 500,
+                'offers_online' => false,
+                'online_fee' => 400,
+                'offers_home_visit' => false,
+                'home_visit_fee' => 1200,
+                'slots_per_window' => 3,
+                'is_suspended' => true, // Suspended by Admin: hidden from directory
+                'listing_plan_type' => 'trial',
+                'listing_expires_at' => now()->addDays(20),
+                'bio' => 'Currently paused by Admin moderation.',
+                'species' => ['Cat', 'Dog'],
+                'services' => ['Wellness Exam'],
+            ],
+        ];
+
+        foreach ($vetsData as $data) {
+            $vetUser = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'phone' => $data['phone'],
+                'district' => $data['district'],
+                'thana_area' => $data['thana_area'],
+                'address' => $data['clinic_address'],
+                'role' => 'vet',
+                'password' => 'password',
+            ]);
+
+            $profile = VetProfile::create([
+                'user_id' => $vetUser->id,
+                'degree' => $data['degree'],
+                'specialty' => $data['specialty'],
+                'clinic_name' => $data['clinic_name'],
+                'district' => $data['district'],
+                'thana_area' => $data['thana_area'],
+                'clinic_address' => $data['clinic_address'],
+                'offers_clinic' => $data['offers_clinic'],
+                'clinic_fee' => $data['clinic_fee'],
+                'offers_online' => $data['offers_online'],
+                'online_fee' => $data['online_fee'],
+                'offers_home_visit' => $data['offers_home_visit'],
+                'home_visit_fee' => $data['home_visit_fee'],
+                'available_days' => 'Sat,Sun,Mon,Tue,Wed,Thu',
+                'available_windows' => PetshashtoTaxonomy::DEFAULT_TIME_WINDOWS,
+                'slots_per_window' => $data['slots_per_window'],
+                'is_suspended' => $data['is_suspended'],
+                'listing_plan_type' => $data['listing_plan_type'],
+                'listing_expires_at' => $data['listing_expires_at'],
+                'bio' => $data['bio'],
+            ]);
+
+            $profile->syncAcceptedSpecies($data['species']);
+            $profile->syncClinicServices($data['services']);
+        }
+    }
+}

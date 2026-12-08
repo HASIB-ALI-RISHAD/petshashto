@@ -1,0 +1,100 @@
+// Petshashto v2 — Phase 0 Normalized MariaDB 10.4 / MySQL Schema (5 Domain Tables)
+// Paste directly into https://dbdiagram.io/d
+
+TableGroup accounts_and_pets {
+  users
+  pets
+}
+
+TableGroup vet_directory {
+  vet_profiles
+  vet_accepted_species
+  vet_clinic_services
+}
+
+Table users {
+  id bigint [primary key, increment]
+  name varchar(255) [not null]
+  email varchar(255) [not null, unique]
+  phone varchar(30)
+  district varchar(60) [not null, default: 'Dhaka']
+  thana_area varchar(80)
+  address varchar(255)
+  role varchar(20) [not null, default: 'owner', note: 'owner | vet | admin']
+  email_verified_at timestamp
+  password varchar(255) [not null]
+  remember_token varchar(100)
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table pets {
+  id bigint [primary key, increment]
+  owner_id bigint [not null]
+  name varchar(120) [not null]
+  species varchar(30) [not null, note: 'Cat | Dog | Bird | Rabbit/Exotic']
+  breed varchar(80) [not null]
+  dob date
+  age_months integer [not null, default: 12]
+  gender varchar(20) [not null, default: 'Male']
+  weight_kg decimal(5,2) [not null, default: 3.50]
+  allergies text
+  neutered boolean [not null, default: false]
+  microchip_no varchar(60)
+  photo_path varchar(255)
+  deleted_at timestamp
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table vet_profiles {
+  id bigint [primary key, increment]
+  user_id bigint [not null, unique]
+  photo_path varchar(255)
+  degree varchar(100) [not null, default: 'DVM']
+  specialty varchar(100) [not null, default: 'Small Animal Medicine']
+  clinic_name varchar(150) [not null]
+  district varchar(60) [not null, default: 'Dhaka']
+  thana_area varchar(80) [not null, default: 'Dhanmondi']
+  clinic_address varchar(255) [not null]
+  offers_clinic boolean [not null, default: true]
+  clinic_fee integer [not null, default: 500]
+  offers_online boolean [not null, default: true]
+  online_fee integer [not null, default: 400]
+  offers_home_visit boolean [not null, default: false]
+  home_visit_fee integer [not null, default: 1200]
+  available_days varchar(100) [not null, default: 'Sat,Sun,Mon,Tue,Wed,Thu']
+  available_windows text [not null]
+  slots_per_window tinyint [not null, default: 3]
+  is_suspended boolean [not null, default: false]
+  listing_plan_type varchar(20) [not null, default: 'trial', note: 'trial | paid']
+  listing_expires_at datetime [not null]
+  bio text
+  created_at timestamp
+  updated_at timestamp
+}
+
+Table vet_accepted_species {
+  vet_profile_id bigint [not null]
+  species varchar(30) [not null]
+
+  indexes {
+    (vet_profile_id, species) [pk]
+    (species, vet_profile_id)
+  }
+}
+
+Table vet_clinic_services {
+  vet_profile_id bigint [not null]
+  service varchar(60) [not null]
+
+  indexes {
+    (vet_profile_id, service) [pk]
+    (service, vet_profile_id)
+  }
+}
+
+Ref: pets.owner_id > users.id [delete: restrict]
+Ref: vet_profiles.user_id - users.id [delete: restrict]
+Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
+Ref: vet_clinic_services.vet_profile_id > vet_profiles.id [delete: cascade]

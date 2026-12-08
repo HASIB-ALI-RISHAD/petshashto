@@ -1,0 +1,100 @@
+<?php
+
+use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\OwnerPetController;
+use App\Http\Controllers\VetProfileController;
+use Illuminate\Support\Facades\Route;
+
+// Public Discovery & Profiles
+Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/vets', fn () => redirect('/#directory'))->name('vets.index');
+Route::get('/vets/{vet}', [HomeController::class, 'showVet'])->name('vets.show');
+
+// Real Email / Password Authentication (zero demo-login bypasses)
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+Route::post('/register', [AuthController::class, 'register'])->name('register.store');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+// Pet Parent Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
+Route::middleware(['auth', 'role:owner'])
+    ->prefix('owner')
+    ->name('owner.')
+    ->group(function (): void {
+        Route::get('/dashboard', [OwnerPetController::class, 'dashboard'])->name('dashboard');
+        Route::get('/pets', [OwnerPetController::class, 'index'])->name('pets.index');
+        Route::post('/pets', [OwnerPetController::class, 'store'])->name('pets.store');
+        Route::get('/pets/{pet}', [OwnerPetController::class, 'show'])->name('pets.show');
+        Route::put('/pets/{pet}', [OwnerPetController::class, 'update'])->name('pets.update');
+        Route::delete('/pets/{pet}', [OwnerPetController::class, 'destroy'])->name('pets.destroy');
+        Route::post('/pets/{pet}/restore', [OwnerPetController::class, 'restore'])->name('pets.restore');
+
+        Route::get('/appointments', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Pet Parent Portal',
+            'pageTitle' => 'Appointments & Slot Booking',
+            'phaseNote' => 'Scheduled for Phase 1 (Ticket 06): Live per-Time-Window slot locking, ৳100 Booking Deposit checkout, Tele-Vet meeting links, and split Invoices.',
+        ]))->name('appointments.index');
+
+        Route::get('/care-plans', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Pet Parent Portal',
+            'pageTitle' => 'Interactive Care Checklists',
+            'phaseNote' => 'Scheduled for Phase 1 (Ticket 09): Day 1–N post-visit Morning/Evening/Anytime Care Plan checklists synced with Veterinarian Consultations.',
+        ]))->name('care-plans.index');
+
+        Route::get('/tickets', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Pet Parent Portal',
+            'pageTitle' => 'Support Desk',
+            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Submit booking disputes, refund inquiries, and clinic tickets directly to Admin.',
+        ]))->name('tickets.index');
+    });
+
+// Veterinarian Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
+Route::middleware(['auth', 'role:vet'])
+    ->prefix('vet')
+    ->name('vet.')
+    ->group(function (): void {
+        Route::get('/dashboard', [VetProfileController::class, 'dashboard'])->name('dashboard');
+        Route::get('/settings', [VetProfileController::class, 'editSettings'])->name('settings');
+        Route::put('/settings', [VetProfileController::class, 'updateSettings'])->name('settings.update');
+
+        Route::get('/listing', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Veterinarian Portal',
+            'pageTitle' => 'Monthly Listing Plan (৳1,000/mo)',
+            'phaseNote' => 'Your 30-day Free Trial is active from signup! Simulated +30d bKash/Nagad/Card renewals and payment ledger ship in Phase 1 (Ticket 04).',
+        ]))->name('listing');
+
+        Route::get('/tickets', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Veterinarian Portal',
+            'pageTitle' => 'Support Desk',
+            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Submit clinic or booking support tickets directly to Admin.',
+        ]))->name('tickets.index');
+    });
+
+// Admin Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
+Route::middleware(['auth', 'role:admin'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function (): void {
+        Route::get('/dashboard', [AdminDashboardController::class, 'dashboard'])->name('dashboard');
+
+        Route::get('/vets', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Admin Portal',
+            'pageTitle' => 'Veterinarians & Listing Moderation',
+            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Active / Suspended visibility toggle and +30 Days Manual Listing Grant.',
+        ]))->name('vets.index');
+
+        Route::get('/promos', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Admin Portal',
+            'pageTitle' => 'Promo Codes',
+            'phaseNote' => 'Scheduled for Phase 1 (Ticket 07): Flat & percentage Booking Deposit Promo Codes with expiry and usage caps.',
+        ]))->name('promos.index');
+
+        Route::get('/tickets', fn () => view('portal.coming_soon', [
+            'portalTitle' => 'Admin Portal',
+            'pageTitle' => 'Dispute Desk & Direct Intervention',
+            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Support Ticket resolution with Reassign Vet, Force-Reschedule, and Cancel & Refund Deposit.',
+        ]))->name('tickets.index');
+    });

@@ -1,0 +1,157 @@
+@extends('layouts.portal')
+
+@section('title', $pet->name.' — Pet Passport')
+
+@section('portal_content')
+<div class="mb-3">
+    <a href="{{ route('owner.pets.index') }}" class="small fw-semibold text-decoration-none" style="color:var(--ps-pine);">
+        ← Back to Pet Passports
+    </a>
+</div>
+
+<div class="ps-frame p-4 mb-4">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-3">
+            @if($pet->photoUrl())
+                <img src="{{ $pet->photoUrl() }}" alt="{{ $pet->name }}" style="width:84px;height:84px;object-fit:cover;border-radius:12px;border:1px solid rgba(20,49,41,0.14);">
+            @else
+                <div class="ps-monogram" style="width:84px;height:84px;font-size:2rem;">{{ $pet->monogram() }}</div>
+            @endif
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h1 class="ps-serif fs-2 mb-0">{{ $pet->name }}</h1>
+                    <span class="ps-tag ps-tag-pine">{{ $pet->species }}</span>
+                    @if($pet->neutered)
+                        <span class="ps-tag ps-tag-sand">Neutered</span>
+                    @endif
+                </div>
+                <div class="small ps-muted">
+                    {{ $pet->breed }} · {{ $pet->gender }} · {{ $pet->age_months }} months · {{ $pet->weight_kg }} kg
+                    @if($pet->dob) · DOB: {{ $pet->dob->format('d M Y') }} @endif
+                </div>
+                <div class="small mt-1">
+                    @if($pet->microchip_no)
+                        <span class="ps-muted me-3">Microchip: <strong>{{ $pet->microchip_no }}</strong></span>
+                    @endif
+                    @if($pet->allergies)
+                        <span class="ps-tag ps-tag-crimson">Allergy: {{ $pet->allergies }}</span>
+                    @else
+                        <span class="ps-muted">No recorded allergies</span>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        <form method="POST" action="{{ route('owner.pets.destroy', $pet) }}" onsubmit="return confirm('Delete or archive {{ addslashes($pet->name) }}? Pets with clinical history are safely archived.');">
+            @csrf
+            @method('DELETE')
+            <button type="submit" class="btn btn-sm ps-btn-outline text-danger">
+                {{ $pet->hasClinicalOrBillingHistory() ? 'Archive Pet' : 'Delete Pet' }}
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="ps-frame p-4">
+            <h2 class="ps-serif fs-4 mb-3">Edit Pet Passport</h2>
+            <form method="POST" action="{{ route('owner.pets.update', $pet) }}" enctype="multipart/form-data">
+                @csrf
+                @method('PUT')
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Pet Name</label>
+                        <input type="text" name="name" value="{{ old('name', $pet->name) }}" required class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Species</label>
+                        <select name="species" class="form-select" required>
+                            @foreach($speciesList as $sp)
+                                <option value="{{ $sp }}" @selected(old('species', $pet->species) === $sp)>{{ $sp }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Breed</label>
+                        <input type="text" name="breed" value="{{ old('breed', $pet->breed) }}" required class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Gender</label>
+                        <select name="gender" class="form-select" required>
+                            @foreach($genders as $g)
+                                <option value="{{ $g }}" @selected(old('gender', $pet->gender) === $g)>{{ $g }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Date of Birth</label>
+                        <input type="date" name="dob" value="{{ old('dob', $pet->dob?->format('Y-m-d')) }}" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Age (Months)</label>
+                        <input type="number" name="age_months" value="{{ old('age_months', $pet->age_months) }}" min="0" max="360" required class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Weight (kg)</label>
+                        <input type="number" name="weight_kg" value="{{ old('weight_kg', $pet->weight_kg) }}" step="0.01" min="0.05" max="150" required class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Microchip No. (Optional)</label>
+                        <input type="text" name="microchip_no" value="{{ old('microchip_no', $pet->microchip_no) }}" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Known Allergies</label>
+                        <input type="text" name="allergies" value="{{ old('allergies', $pet->allergies) }}" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Replace Photo (JPG / PNG / WebP, max 2 MB)</label>
+                        <input type="file" name="photo" accept=".jpg,.jpeg,.png,.webp" class="form-control form-control-sm">
+                    </div>
+                    @if($pet->photo_path)
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input type="checkbox" name="remove_photo" value="1" id="remove-photo" class="form-check-input">
+                                <label class="form-check-label small" for="remove-photo">Remove existing photo (revert to monogram fallback)</label>
+                            </div>
+                        </div>
+                    @endif
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input type="checkbox" name="neutered" value="1" id="edit-neutered" class="form-check-input" @checked(old('neutered', $pet->neutered))>
+                            <label class="form-check-label small" for="edit-neutered">Spayed / Neutered</label>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn ps-btn-pine px-4">Save Pet Passport Changes</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="ps-frame p-4 mb-3">
+            <h2 class="ps-serif fs-4 mb-2">Archiving &amp; Safety</h2>
+            <p class="small ps-muted mb-3">
+                If {{ $pet->name }} has zero Appointments or Medical Records, deleting removes the record permanently. Once clinical or billing history exists, deleting safely archives {{ $pet->name }} so Invoices and Prescriptions remain intact.
+            </p>
+            <form method="POST" action="{{ route('owner.pets.destroy', $pet) }}">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="archive" value="1">
+                <button type="submit" class="btn btn-sm ps-btn-outline w-100">Archive {{ $pet->name }} Now (Keep Restorable)</button>
+            </form>
+        </div>
+
+        <div class="ps-frame p-4" style="background:var(--ps-canvas);">
+            <h3 class="ps-serif fs-5 mb-2">Phase 1 Modules on This Passport</h3>
+            <ul class="small ps-muted mb-0 ps-3">
+                <li>Self-logged &amp; Vet-logged Preventive Records (Ticket 05)</li>
+                <li>Unified Reverse-Chronological Medical Timeline &amp; Weight Chart (Ticket 09)</li>
+                <li>Pet Safety &amp; Bangladesh Vaccine Advisor (Ticket 10)</li>
+            </ul>
+        </div>
+    </div>
+</div>
+@endsection
