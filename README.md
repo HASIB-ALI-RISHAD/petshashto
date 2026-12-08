@@ -1,9 +1,9 @@
-# Petshashto v2 — Nationwide Veterinary Marketplace (Bangladesh)
+# Petshashto — Nationwide Veterinary Marketplace (Bangladesh)
 
 **BRAC University CSE 391 (*Programming for the Internet*, Fall 2026)**
 Author: **Md. Hasib Ali Rishad** (ID: `23101389`, Section `01`)
 
-Petshashto v2 is built with **PHP 8.2, Laravel 12, MariaDB 10.4 / MySQL (`petshashto_db`), Bootstrap 5.3 CDN, and Vanilla JS** — zero Node/Vite builds required, designed to run out of the box on stock Windows XAMPP.
+Petshashto is built with **PHP 8.2, Laravel 12, MariaDB 10.4 / MySQL (`petshashto_db`), Bootstrap 5.3 CDN, and Vanilla JS** — zero Node/Vite builds required, designed to run out of the box on stock Windows XAMPP.
 
 ---
 
