@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -42,16 +44,23 @@ class Pet extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    public function preventiveRecords(): HasMany
+    {
+        return $this->hasMany(PreventiveRecord::class, 'pet_id')
+            ->orderByDesc('administered_date')
+            ->orderByDesc('id');
+    }
+
     /**
      * Determine whether deleting this pet must soft-delete archive it to preserve historical records.
      */
     public function hasClinicalOrBillingHistory(): bool
     {
-        if (Schema::hasTable('appointments') && \Illuminate\Support\Facades\DB::table('appointments')->where('pet_id', $this->id)->exists()) {
+        if (Schema::hasTable('appointments') && DB::table('appointments')->where('pet_id', $this->id)->exists()) {
             return true;
         }
 
-        if (Schema::hasTable('medical_records') && \Illuminate\Support\Facades\DB::table('medical_records')->where('pet_id', $this->id)->exists()) {
+        if (Schema::hasTable('medical_records') && DB::table('medical_records')->where('pet_id', $this->id)->exists()) {
             return true;
         }
 

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Pet;
+use App\Models\PreventiveRecord;
 use App\Models\User;
 use App\Models\VetListingPayment;
 use App\Models\VetProfile;
@@ -50,7 +51,7 @@ class DatabaseSeeder extends Seeder
         ]);
 
         // 3. Pets (including 1 soft-deleted archived pet example; zero binary files required on disk)
-        Pet::create([
+        $milo = Pet::create([
             'owner_id' => $farhana->id,
             'name' => 'Milo',
             'species' => 'Cat',
@@ -64,7 +65,7 @@ class DatabaseSeeder extends Seeder
             'microchip_no' => null,
         ]);
 
-        Pet::create([
+        $bella = Pet::create([
             'owner_id' => $farhana->id,
             'name' => 'Bella',
             'species' => 'Cat',
@@ -323,6 +324,29 @@ class DatabaseSeeder extends Seeder
             'granted_by_admin_id' => null,
             'note' => '30-day Listing Plan renewal via simulated Nagad checkout.',
             'created_at' => now()->subDays(12),
+        ]);
+
+        // 7. Preventive Records (Milo +8d due-soon Vet-logged vaccine; Bella -12d overdue self-logged deworming)
+        PreventiveRecord::create([
+            'pet_id' => $milo->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'item_name' => 'Nobivac Tricat Trio Booster',
+            'care_type' => 'Vaccine',
+            'administered_date' => now()->subDays(357)->toDateString(),
+            'next_due_date' => now()->addDays(8)->toDateString(),
+            'batch_no' => 'NV-8841',
+            'notes' => 'Annual feline core booster administered at Dhanmondi Clinic.',
+        ]);
+
+        PreventiveRecord::create([
+            'pet_id' => $bella->id,
+            'vet_id' => null,
+            'item_name' => 'Drontal Cat Tablet',
+            'care_type' => 'Deworming',
+            'administered_date' => now()->subDays(102)->toDateString(),
+            'next_due_date' => now()->subDays(12)->toDateString(),
+            'batch_no' => null,
+            'notes' => 'Quarterly indoor deworming dose.',
         ]);
     }
 }

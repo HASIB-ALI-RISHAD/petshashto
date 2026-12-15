@@ -1,4 +1,4 @@
-// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (7 Domain Tables)
+// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (8 Domain Tables)
 // Paste directly into https://dbdiagram.io/d
 
 TableGroup accounts_and_pets {
@@ -12,6 +12,10 @@ TableGroup vet_directory {
   vet_clinic_services
   favorite_vets
   vet_listing_payments
+}
+
+TableGroup clinical_and_support {
+  preventive_records
 }
 
 Table users {
@@ -126,6 +130,25 @@ Table vet_listing_payments {
   }
 }
 
+Table preventive_records {
+  id bigint [primary key, increment]
+  pet_id bigint [not null]
+  vet_id bigint
+  item_name varchar(120) [not null]
+  care_type varchar(20) [not null, default: 'Vaccine', note: 'Vaccine | Deworming | Flea/Tick']
+  administered_date date [not null]
+  next_due_date date [not null]
+  batch_no varchar(60)
+  notes varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (pet_id, administered_date)
+    (pet_id, next_due_date)
+  }
+}
+
 Ref: pets.owner_id > users.id [delete: restrict]
 Ref: vet_profiles.user_id - users.id [delete: restrict]
 Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
@@ -134,3 +157,5 @@ Ref: favorite_vets.user_id > users.id [delete: cascade]
 Ref: favorite_vets.vet_profile_id > vet_profiles.id [delete: cascade]
 Ref: vet_listing_payments.vet_profile_id > vet_profiles.id [delete: restrict]
 Ref: vet_listing_payments.granted_by_admin_id > users.id [delete: set null]
+Ref: preventive_records.pet_id > pets.id [delete: cascade]
+Ref: preventive_records.vet_id > users.id [delete: set null]

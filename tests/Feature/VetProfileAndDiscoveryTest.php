@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Pet;
 use App\Models\User;
 use App\Models\VetProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -171,8 +172,13 @@ class VetProfileAndDiscoveryTest extends TestCase
         $vet = User::where('email', 'mahmud@petshashto.bd')->firstOrFail();
         $admin = User::where('email', 'admin@petshashto.bd')->firstOrFail();
 
+        $milo = Pet::where('owner_id', $owner->id)->where('name', 'Milo')->firstOrFail();
+        $bella = Pet::where('owner_id', $owner->id)->where('name', 'Bella')->firstOrFail();
+
         $this->actingAs($owner)->get('/owner/dashboard')->assertOk()->assertSee('Milo')->assertSee('Archived Pets (1)')->assertSee('Saved Veterinarians')->assertSee('Dr. Mahmudul Hasan');
         $this->actingAs($owner)->get('/owner/pets')->assertOk()->assertSee('Bella');
+        $this->actingAs($owner)->get('/owner/pets/'.$milo->id)->assertOk()->assertSee('Logged by Dr. Mahmudul Hasan')->assertSee('Due in 8 days');
+        $this->actingAs($owner)->get('/owner/pets/'.$bella->id)->assertOk()->assertSee('Overdue by 12 days');
         $this->actingAs($vet)->get('/vet/dashboard')->assertOk()->assertSee('Dhanmondi Pet Care');
         $this->actingAs($vet)->get('/vet/settings')->assertOk()->assertSee('Clinic & Schedule Settings');
         $this->actingAs($vet)->get('/vet/listing')->assertOk()->assertSee('bKash')->assertSee('Active');

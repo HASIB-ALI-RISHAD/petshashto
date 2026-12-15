@@ -64,6 +64,14 @@ class PetshashtoTaxonomy
 
     public const LISTING_PLAN_CYCLE_DAYS = 30;
 
+    public const PREVENTIVE_CARE_TYPES = [
+        'Vaccine',
+        'Deworming',
+        'Flea/Tick',
+    ];
+
+    public const PREVENTIVE_DUE_SOON_DAYS = 14;
+
     public static function speciesBadgeIcon(string $species): string
     {
         return match ($species) {

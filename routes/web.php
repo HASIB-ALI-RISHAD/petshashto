@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\OwnerFavoriteController;
 use App\Http\Controllers\OwnerPetController;
+use App\Http\Controllers\OwnerPreventiveRecordController;
 use App\Http\Controllers\VetListingController;
 use App\Http\Controllers\VetProfileController;
 use Illuminate\Support\Facades\Route;
@@ -33,6 +34,9 @@ Route::middleware(['auth', 'role:owner'])
         Route::put('/pets/{pet}', [OwnerPetController::class, 'update'])->name('pets.update');
         Route::delete('/pets/{pet}', [OwnerPetController::class, 'destroy'])->name('pets.destroy');
         Route::post('/pets/{pet}/restore', [OwnerPetController::class, 'restore'])->name('pets.restore');
+        Route::post('/pets/{pet}/preventive-records', [OwnerPreventiveRecordController::class, 'store'])->name('pets.preventive-records.store');
+        Route::put('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'update'])->name('preventive-records.update');
+        Route::delete('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'destroy'])->name('preventive-records.destroy');
         Route::post('/favorites/{vet}/toggle', [OwnerFavoriteController::class, 'toggle'])->name('favorites.toggle');
 
         Route::get('/appointments', fn () => view('portal.coming_soon', [

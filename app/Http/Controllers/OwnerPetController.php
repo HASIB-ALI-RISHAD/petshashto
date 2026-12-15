@@ -75,10 +75,24 @@ class OwnerPetController extends Controller
     {
         abort_unless($pet->owner_id === Auth::id(), 403);
 
+        $preventiveRecords = $pet->preventiveRecords()->with('vet')->get();
+        $overdueRecords = $preventiveRecords
+            ->filter(fn ($record): bool => $record->isOverdue())
+            ->sortBy('next_due_date')
+            ->values();
+        $dueSoonRecords = $preventiveRecords
+            ->filter(fn ($record): bool => $record->isDueSoon())
+            ->sortBy('next_due_date')
+            ->values();
+
         return view('owner.pets.show', [
             'pet' => $pet,
             'speciesList' => PetshashtoTaxonomy::SPECIES,
             'genders' => PetshashtoTaxonomy::GENDERS,
+            'careTypes' => PetshashtoTaxonomy::PREVENTIVE_CARE_TYPES,
+            'preventiveRecords' => $preventiveRecords,
+            'overdueRecords' => $overdueRecords,
+            'dueSoonRecords' => $dueSoonRecords,
         ]);
     }
 
