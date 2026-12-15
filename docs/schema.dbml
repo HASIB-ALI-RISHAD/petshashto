@@ -43,6 +43,10 @@ Table users {
   remember_token varchar(100)
   created_at timestamp
   updated_at timestamp
+
+  indexes {
+    role
+  }
 }
 
 Table pets {
@@ -62,6 +66,10 @@ Table pets {
   deleted_at timestamp
   created_at timestamp
   updated_at timestamp
+
+  indexes {
+    (owner_id, deleted_at)
+  }
 }
 
 Table vet_profiles {
@@ -89,6 +97,10 @@ Table vet_profiles {
   bio text
   created_at timestamp
   updated_at timestamp
+
+  indexes {
+    (is_suspended, listing_expires_at, district, thana_area)
+  }
 }
 
 Table vet_accepted_species {

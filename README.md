@@ -7,25 +7,29 @@ Petshashto is built with **PHP 8.2, Laravel 12, MariaDB 10.4 / MySQL (`petshasht
 
 ---
 
-## Phase 0 Scope
+## Complete v2 Architecture & Capabilities
 
-Phase 0 implements the foundational **Botanical Clinical Atelier** editorial design system, database schema, and three vertical slices ready for live demonstration:
+Designed under the **Botanical Clinical Atelier** editorial design system across all 16 normalized domain tables ([docs/schema.dbml](docs/schema.dbml)):
 
-1. **User Management (`Login`, `Register`, `Logout`, & Role Isolation):**
-   - Real email/password authentication across **Pet Parent** (`owner`), **Veterinarian** (`vet`), and **Admin** (`admin`) portals with `redirect()->intended()` support and strict `403` cross-role isolation.
-   - Zero-KYC Veterinarian signup activates immediately with a **30-day Free Trial Listing Plan**, `slots_per_window = 3`, and curated **Accepted Species**.
-2. **Pet Passport CRUD, Local Photo Upload & Archive/Restore:**
-   - Full **Pet Passport** creation, editing, `2 MB` local photo upload/replace/remove (with editorial species/monogram fallback), optional user-entered microchip number, hard-delete when zero history exists vs. `SoftDeletes` archiving, and 1-click **Restore**.
-3. **Veterinarian Clinic Settings, Public Directory Filters & Public Profile Pages:**
-   - Veterinarian `Clinic & Schedule` workspace (`/vet/settings`) for portrait uploads, text-only Clinic address cards, 3-mode consultation fees (`0%` platform commission), curated **Accepted Species** & **Clinic Services** checklists, working days, **Time Windows**, and `slots_per_window`.
-   - Public homepage directory (`/`) filtering discoverable practitioners (`is_suspended = 0 AND listing_expires_at > NOW()`) by District, cascading Thana/Area, Accepted Species, Care Mode, Clinic Service, and Keyword, plus Dedicated Public Profile Pages (`/vets/{vet}`).
+1. **Public Discovery, Profiles & Role-Isolated Auth:**
+   - Sticky editorial homepage (`/`), combinable filters (`district` + cascading `thana_area`, `species`, `mode`, `service`, keyword `q`), 4 sort modes (`Highest Rated`, `Lowest Consultation Fee`, `Most Reviewed`, `Most Available Today`), text-only Clinic cards, Dedicated Public Veterinarian Profiles (`/vets/{vet}`), and real email/password authentication (`/login`, `/register`, `/logout`) with `redirect()->intended()`.
+   - Zero KYC waiting gate for new Veterinarians (immediate **30-day Free Trial Listing Plan** with `slots_per_window = 3`).
+2. **Book-Only Slot Locking & Dual Monetization (`Model C` + `Model D` + `Promo Codes`):**
+   - Live per-Time-Window remaining slot capacity up to 30 days ahead (`GET /vets/{vet}/availability`), Species compatibility guard, required book-only policy acknowledgment, flat `৳100` non-refundable **Booking Deposit** (`0%` Vet fee commission), deposit-only **Promo Codes** (`PAWS50`, `FREE100`), split **Invoices** (Paid Online vs. Due at Visit; Tele-Vet prepays online fee and unlocks generated meeting links), and `৳1,000/month` **Listing Plan** stacking renewals (`vet_listing_payments`).
+3. **Longitudinal Pet Passports, Timeline & Interactive Care Checklists:**
+   - Full Pet Passport CRUD with `2 MB` local photo uploads, non-destructive `SoftDeletes` archiving + 1-click Restore when history exists, self-logged **Preventive Records** + countdown alerts, reverse-chronological **Unified Medical Timeline**, SVG Weight Trend chart, **Follow-Up Reminder Banners** with 1-Click Rebook, interactive Day `1..N` **Care Plan** checklists (`POST /owner/care-tasks/{task}/checkoff`), and post-visit 1–5★ **Verified Reviews**.
+4. **Manual-First Consultation Room & Three Gemini AI Workflows:**
+   - Urgency-sorted Veterinarian Patient Queue (`CRITICAL` → `URGENT` → `ROUTINE`), `Start Consultation`, `Reschedule`, `Cancel & Refund`, `Mark No-Show`, manual SOAP + 5-field **Digital Prescription** + dynamic **Care Plan** authoring, 24-hour post-sign amendments, and clean print views (`/invoices/{invoice}`, `/prescriptions/{record}`).
+   - Three centralized `GeminiVetService` workflows (**Pre-Visit Symptom Triage**, **30-day Cached Pet Safety & Vaccine Advisor**, and optional non-destructive **Consultation Copilot**) backed by deterministic offline fallbacks and transparent source badges.
+5. **Admin Governance & Dispute Resolution:**
+   - **Overview & KPIs** (`/admin/dashboard` with Net Deposits Collected, Paid-only Monthly Listing Revenue, Marketplace Counts & Completion Rate), **Veterinarians & Listings** (`/admin/vets` Active/Suspended toggle & `+30 Days (Manual Grant)` at `৳0`), **Promo Codes** (`/admin/promos`), and **Dispute Desk** (`/admin/tickets`) with ticket resolution and **Direct Appointment Intervention** (`Reassign Vet`, `Force-Reschedule`, `Cancel & Refund Deposit`).
 
 ---
 
 ## Local Windows XAMPP Setup
 
 1. Start **Apache** and **MySQL (MariaDB 10.4)** in XAMPP Control Panel, then create database `petshashto_db` (via phpMyAdmin or MySQL CLI).
-2. Copy `.env.example` to `.env` if needed (`DB_DATABASE=petshashto_db`, `DB_USERNAME=root`, empty password) and generate the app key:
+2. Copy `.env.example` to `.env` if needed (`DB_DATABASE=petshashto_db`, `DB_USERNAME=root`, empty password; optional `GEMINI_API_KEY`) and run:
    ```bash
    php artisan key:generate
    php artisan storage:link
@@ -41,21 +45,29 @@ Phase 0 implements the foundational **Botanical Clinical Atelier** editorial des
 
 | Role | Email | Notes |
 | :--- | :--- | :--- |
-| **Admin** | `admin@petshashto.bd` | Marketplace overview & vet listing status |
-| **Pet Parent** | `farhana@petshashto.bd` | Active pets (Milo, Bella) + 1 Archived pet (Rio) |
-| **Pet Parent** | `tanvir@petshashto.bd` | Active pets (Rex, Coco) |
+| **Admin** | `admin@petshashto.bd` | Executive KPIs, Vet moderation, Promo Codes, Dispute Desk (`TKT-1042A`, `TKT-2088B`) |
+| **Pet Parent** | `farhana@petshashto.bd` | Milo (weight trend, active Day 1–5 Care Plan, CRITICAL visit), Bella (`<24h` Rx & live Follow-Up Banner), Rio (`Archived`) |
+| **Pet Parent** | `tanvir@petshashto.bd` | Rex (unreviewed completed visit, `PAWS50` Tele-Vet visit, `no_show`), Coco (confirmed Tele-Vet with expired Vet) |
 | **Veterinarian (Active)** | `mahmud@petshashto.bd` | Dhanmondi, Dhaka (`+24d` paid listing) |
-| **Veterinarian (Active)** | `farzana@petshashto.bd` | Gulshan, Dhaka (Exotics & Surgery, `+18d`) |
-| **Veterinarian (Trial)** | `rafiq@petshashto.bd` | Zindabazar, Sylhet (`+22d` free trial) |
-| **Veterinarian (Expired)** | `nusrat@petshashto.bd` | Hidden from public directory (`-5d`) |
-| **Veterinarian (Suspended)** | `kamrul@petshashto.bd` | Hidden from public directory (`is_suspended`) |
+| **Veterinarian (Active)** | `farzana@petshashto.bd` | Gulshan, Dhaka (Exotics & Surgery, `+18d` paid listing) |
+| **Veterinarian (Trial)** | `rafiq@petshashto.bd` | Zindabazar, Sylhet (`+22d` free trial, lowest fee) |
+| **Veterinarian (Expired)** | `nusrat@petshashto.bd` | Chattogram (`-5d` expired; hidden from search, active `PS-COCO02` accessible) |
+| **Veterinarian (Suspended)** | `kamrul@petshashto.bd` | Motijheel, Dhaka (`is_suspended = true`, hidden from search) |
 
 ---
 
-## Automated Verification
+## Automated & Live Verification Gates
 
-Run the Laravel PHPUnit feature test suite (runs offline on in-memory SQLite):
-
-```bash
-php artisan test
-```
+1. **Automated Feature Test Suite (SQLite `:memory:`, offline-safe):**
+   ```bash
+   php artisan test
+   ```
+2. **Read-Only Live XAMPP MariaDB 10.4 Gate (run right after `php artisan migrate:fresh --seed`):**
+   ```bash
+   php docs/verify_xampp_seed.php
+   ```
+3. **Gemini AI Clinical Workflows & Fallback Health Check:**
+   ```bash
+   php docs/check_gemini.php
+   ```
+4. **ERD Export:** Paste [docs/schema.dbml](docs/schema.dbml) into [dbdiagram.io](https://dbdiagram.io/d) to view the 16-table normalized ERD grouped into 4 `TableGroup` blocks.
