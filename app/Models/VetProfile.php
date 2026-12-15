@@ -278,12 +278,13 @@ class VetProfile extends Model
     /**
      * @return array<string, int>
      */
-    public function activeSlotCountsForDate(Carbon $date): array
+    public function activeSlotCountsForDate(Carbon $date, ?int $excludeAppointmentId = null): array
     {
         return Appointment::query()
             ->where('vet_id', $this->user_id)
             ->where('appointment_date', $date->toDateString())
             ->whereIn('status', PetshashtoTaxonomy::ACTIVE_SLOT_STATUSES)
+            ->when($excludeAppointmentId !== null, fn ($q) => $q->where('id', '!=', $excludeAppointmentId))
             ->selectRaw('time_window, COUNT(*) as aggregate')
             ->groupBy('time_window')
             ->pluck('aggregate', 'time_window')
@@ -291,9 +292,9 @@ class VetProfile extends Model
             ->all();
     }
 
-    public function bookedSlotsCountFor(Carbon $date, string $timeWindow): int
+    public function bookedSlotsCountFor(Carbon $date, string $timeWindow, ?int $excludeAppointmentId = null): int
     {
-        return $this->activeSlotCountsForDate($date)[$timeWindow] ?? 0;
+        return $this->activeSlotCountsForDate($date, $excludeAppointmentId)[$timeWindow] ?? 0;
     }
 
     /**

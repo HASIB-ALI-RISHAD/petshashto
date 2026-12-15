@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Appointment;
 use App\Models\Invoice;
+use App\Models\MedicalRecord;
 use App\Models\Pet;
 use App\Models\PreventiveRecord;
 use App\Models\PromoCode;
@@ -489,6 +490,164 @@ class DatabaseSeeder extends Seeder
             'due_at_visit_amount' => 0,
             'payment_method' => 'bKash',
             'payment_status' => 'paid',
+        ]);
+
+        // 10. Completed Consultations (Milo -2d locked Care Plan + Bella < 24h amendable Rx + Bella Vet-cancelled refund)
+        $miloCompletedAppt = Appointment::create([
+            'booking_code' => 'PS-MILO00',
+            'pet_id' => $milo->id,
+            'owner_id' => $farhana->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Dermatology / Skin Issue',
+            'appointment_date' => now()->subDays(2)->toDateString(),
+            'time_window' => 'Morning (10AM-1PM)',
+            'symptoms' => 'Localized chin acne and mild shedding.',
+            'triage_level' => 'ROUTINE',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'completed',
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0000',
+            'appointment_id' => $miloCompletedAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $mahmudProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $mahmudProfile->clinic_fee,
+            'payment_method' => 'bKash',
+            'payment_status' => 'paid',
+        ]);
+        $miloRecord = MedicalRecord::create([
+            'appointment_id' => $miloCompletedAppt->id,
+            'pet_id' => $milo->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'recorded_weight_kg' => 3.70,
+            'temperature_c' => 38.5,
+            'shorthand_notes' => 'Mild feline chin comedones; switch plastic bowls to ceramic.',
+            'soap_subjective' => 'Owner noticed black specks on Milo chin over 4 days.',
+            'soap_objective' => 'Mild chin folliculitis without deep pyoderma; normal vitals.',
+            'soap_assessment' => 'Uncomplicated feline chin acne.',
+            'soap_plan' => 'Topical chlorhexidine wipe BD x 5 days; avoid beta-lactams.',
+            'safety_warnings' => 'Avoid Penicillin/Amoxicillin antibiotics due to recorded allergy.',
+            'rx_items' => [
+                [
+                    'medicine' => 'Chlorhexidine 2% Vet Wipes',
+                    'dosage' => 'Topical wipe',
+                    'frequency' => 'Twice daily (BD)',
+                    'duration' => '5 days',
+                    'notes' => 'Clean chin gently after meals',
+                ],
+            ],
+            'care_plan_days' => 5,
+            'care_plan_diet' => 'Serve food in stainless steel or ceramic shallow bowls.',
+            'care_plan_red_flags' => ['Swollen bleeding chin', 'Loss of appetite > 24h'],
+            'ai_source' => null,
+            'follow_up_date' => null,
+            'vet_signed_at' => now()->subDays(2),
+            'amended_at' => null,
+        ]);
+        $miloRecord->syncCarePlanTasks([
+            ['id' => null, 'time_of_day' => 'Morning', 'task_text' => 'Wipe chin gently with Chlorhexidine pad'],
+            ['id' => null, 'time_of_day' => 'Evening', 'task_text' => 'Repeat chin clean after dinner and dry softly'],
+            ['id' => null, 'time_of_day' => 'Anytime', 'task_text' => 'Wash ceramic food and water bowls daily'],
+        ]);
+
+        $bellaCompletedAppt = Appointment::create([
+            'booking_code' => 'PS-BELA01',
+            'pet_id' => $bella->id,
+            'owner_id' => $farhana->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Sudden Illness',
+            'appointment_date' => now()->toDateString(),
+            'time_window' => 'Evening (5PM-9PM)',
+            'symptoms' => 'Mild sneezing and watery left eye.',
+            'triage_level' => 'URGENT',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'completed',
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0004',
+            'appointment_id' => $bellaCompletedAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $mahmudProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $mahmudProfile->clinic_fee,
+            'payment_method' => 'Card',
+            'payment_status' => 'paid',
+        ]);
+        $bellaRecord = MedicalRecord::create([
+            'appointment_id' => $bellaCompletedAppt->id,
+            'pet_id' => $bella->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'recorded_weight_kg' => 2.90,
+            'temperature_c' => 38.8,
+            'shorthand_notes' => 'Mild upper respiratory irritation; recheck in 3 days.',
+            'soap_subjective' => 'Intermittent sneezing for 24h; eating well.',
+            'soap_objective' => 'Clear serous nasal discharge, lungs clear.',
+            'soap_assessment' => 'Mild feline upper respiratory irritation.',
+            'soap_plan' => 'Saline mist clearing + immune support; recheck if persistent.',
+            'safety_warnings' => 'Never administer human Paracetamol/Napa.',
+            'rx_items' => [
+                [
+                    'medicine' => 'L-Lysine Vet Gel',
+                    'dosage' => '250 mg PO',
+                    'frequency' => 'Twice daily (BD)',
+                    'duration' => '5 days',
+                    'notes' => 'Mix with wet food',
+                ],
+            ],
+            'care_plan_days' => 5,
+            'care_plan_diet' => 'Warm fragrant wet food and fresh water.',
+            'care_plan_red_flags' => ['Open-mouth breathing', 'Refusal of water > 12h'],
+            'ai_source' => null,
+            'follow_up_date' => now()->addDays(3)->toDateString(),
+            'vet_signed_at' => now()->subHours(10),
+            'amended_at' => null,
+        ]);
+        $bellaRecord->syncCarePlanTasks([
+            ['id' => null, 'time_of_day' => 'Morning', 'task_text' => 'Give L-Lysine Vet Gel 250 mg with breakfast'],
+            ['id' => null, 'time_of_day' => 'Evening', 'task_text' => 'Wipe eye corner with sterile saline gauze'],
+        ]);
+
+        $bellaCancelledAppt = Appointment::create([
+            'booking_code' => 'PS-BELA00',
+            'pet_id' => $bella->id,
+            'owner_id' => $farhana->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Wellness Exam',
+            'appointment_date' => now()->subDays(15)->toDateString(),
+            'time_window' => 'Morning (10AM-1PM)',
+            'symptoms' => 'Routine wellness visit (cancelled by Clinic).',
+            'triage_level' => 'ROUTINE',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'cancelled',
+            'cancellation_reason' => 'Veterinarian emergency leave — full online deposit refunded.',
+            'cancelled_by_role' => 'vet',
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0005',
+            'appointment_id' => $bellaCancelledAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $mahmudProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $mahmudProfile->clinic_fee,
+            'payment_method' => 'bKash',
+            'payment_status' => 'refunded',
+            'refunded_at' => now()->subDays(15),
         ]);
     }
 }

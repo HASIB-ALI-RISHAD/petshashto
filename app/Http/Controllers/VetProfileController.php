@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Appointment;
+use App\Models\Invoice;
 use App\Models\VetProfile;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Http\RedirectResponse;
@@ -17,10 +19,58 @@ class VetProfileController extends Controller
     public function dashboard(): View
     {
         $vetProfile = $this->currentVetProfile();
+        $user = Auth::user();
+        $today = now()->toDateString();
+
+        $todayBookedSlots = Appointment::query()
+            ->where('vet_id', $user->id)
+            ->where('appointment_date', $today)
+            ->whereIn('status', PetshashtoTaxonomy::ACTIVE_SLOT_STATUSES)
+            ->count();
+
+        $completedConsultationsCount = Appointment::query()
+            ->where('vet_id', $user->id)
+            ->where('status', 'completed')
+            ->count();
+
+        // 0% platform commission: count non-refunded vet fees on completed consultations
+        $grossConsultationFees = (int) Invoice::query()
+            ->where('payment_status', 'paid')
+            ->whereHas('appointment', fn ($q) => $q
+                ->where('vet_id', $user->id)
+                ->where('status', 'completed')
+            )
+            ->sum('vet_fee');
+
+        $activeQueue = Appointment::query()
+            ->where('vet_id', $user->id)
+            ->whereIn('status', PetshashtoTaxonomy::ACTIONABLE_APPOINTMENT_STATUSES)
+            ->with(['pet', 'owner', 'invoice'])
+            ->get()
+            ->sortBy([
+                fn (Appointment $a, Appointment $b): int => $a->triagePriorityRank() <=> $b->triagePriorityRank(),
+                fn (Appointment $a, Appointment $b): int => strcmp($a->appointment_date->toDateString(), $b->appointment_date->toDateString()),
+                fn (Appointment $a, Appointment $b): int => $a->id <=> $b->id,
+            ])
+            ->values();
+
+        $pastAppointments = Appointment::query()
+            ->where('vet_id', $user->id)
+            ->whereIn('status', ['completed', 'cancelled', 'no_show'])
+            ->with(['pet', 'owner', 'invoice', 'medicalRecord'])
+            ->orderByDesc('appointment_date')
+            ->orderByDesc('id')
+            ->limit(25)
+            ->get();
 
         return view('vet.dashboard', [
-            'user' => Auth::user(),
+            'user' => $user,
             'vet' => $vetProfile,
+            'todayBookedSlots' => $todayBookedSlots,
+            'completedConsultationsCount' => $completedConsultationsCount,
+            'grossConsultationFees' => $grossConsultationFees,
+            'activeQueue' => $activeQueue,
+            'pastAppointments' => $pastAppointments,
         ]);
     }
 

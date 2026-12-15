@@ -9,6 +9,8 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\OwnerFavoriteController;
 use App\Http\Controllers\OwnerPetController;
 use App\Http\Controllers\OwnerPreventiveRecordController;
+use App\Http\Controllers\PrescriptionController;
+use App\Http\Controllers\VetConsultationController;
 use App\Http\Controllers\VetListingController;
 use App\Http\Controllers\VetProfileController;
 use Illuminate\Support\Facades\Route;
@@ -62,9 +64,10 @@ Route::middleware(['auth', 'role:owner'])
     });
 
 // Shared Authenticated Documents (strict ownership authorization in controllers)
-Route::middleware('auth')
-    ->get('/invoices/{invoice}', [InvoiceController::class, 'show'])
-    ->name('invoices.show');
+Route::middleware('auth')->group(function (): void {
+    Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
+    Route::get('/prescriptions/{record}', [PrescriptionController::class, 'show'])->name('prescriptions.show');
+});
 
 // Veterinarian Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
 Route::middleware(['auth', 'role:vet'])
@@ -72,6 +75,13 @@ Route::middleware(['auth', 'role:vet'])
     ->name('vet.')
     ->group(function (): void {
         Route::get('/dashboard', [VetProfileController::class, 'dashboard'])->name('dashboard');
+        Route::get('/appointments/{appointment}', [VetConsultationController::class, 'show'])->name('appointments.show');
+        Route::post('/appointments/{appointment}/start', [VetConsultationController::class, 'start'])->name('appointments.start');
+        Route::post('/appointments/{appointment}/reschedule', [VetConsultationController::class, 'reschedule'])->name('appointments.reschedule');
+        Route::post('/appointments/{appointment}/cancel', [VetConsultationController::class, 'cancel'])->name('appointments.cancel');
+        Route::post('/appointments/{appointment}/no-show', [VetConsultationController::class, 'markNoShow'])->name('appointments.no-show');
+        Route::post('/appointments/{appointment}/complete', [VetConsultationController::class, 'complete'])->name('appointments.complete');
+        Route::put('/prescriptions/{record}', [VetConsultationController::class, 'amend'])->name('prescriptions.amend');
         Route::get('/settings', [VetProfileController::class, 'editSettings'])->name('settings');
         Route::put('/settings', [VetProfileController::class, 'updateSettings'])->name('settings.update');
 

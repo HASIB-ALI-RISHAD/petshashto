@@ -83,6 +83,11 @@ class User extends Authenticatable
         return $this->hasMany(PromoCodeRedemption::class, 'user_id');
     }
 
+    public function vetMedicalRecords(): HasMany
+    {
+        return $this->hasMany(MedicalRecord::class, 'vet_id');
+    }
+
     public function dashboardRoute(): string
     {
         return match ($this->role) {

@@ -56,6 +56,13 @@ class Pet extends Model
         return $this->hasMany(Appointment::class, 'pet_id');
     }
 
+    public function medicalRecords(): HasMany
+    {
+        return $this->hasMany(MedicalRecord::class, 'pet_id')
+            ->orderByDesc('vet_signed_at')
+            ->orderByDesc('id');
+    }
+
     /**
      * Determine whether deleting this pet must soft-delete archive it to preserve historical records.
      */

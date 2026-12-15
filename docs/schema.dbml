@@ -1,4 +1,4 @@
-// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (12 Domain Tables)
+// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (14 Domain Tables)
 // Paste directly into https://dbdiagram.io/d
 
 TableGroup accounts_and_pets {
@@ -22,6 +22,8 @@ TableGroup bookings_and_monetization {
 }
 
 TableGroup clinical_and_support {
+  medical_records
+  care_plan_tasks
   preventive_records
 }
 
@@ -239,6 +241,50 @@ Table promo_code_redemptions {
   }
 }
 
+Table medical_records {
+  id bigint [primary key, increment]
+  appointment_id bigint [not null, unique]
+  pet_id bigint [not null]
+  vet_id bigint [not null]
+  recorded_weight_kg decimal(5,2)
+  temperature_c decimal(4,1)
+  shorthand_notes text
+  soap_subjective text [not null]
+  soap_objective text [not null]
+  soap_assessment text [not null]
+  soap_plan text [not null]
+  safety_warnings text
+  rx_items text
+  care_plan_days tinyint [not null, default: 5]
+  care_plan_diet text
+  care_plan_red_flags text
+  ai_source varchar(20)
+  follow_up_date date
+  vet_signed_at datetime [not null]
+  amended_at datetime
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (pet_id, vet_signed_at)
+    (pet_id, follow_up_date)
+  }
+}
+
+Table care_plan_tasks {
+  id bigint [primary key, increment]
+  medical_record_id bigint [not null]
+  time_of_day varchar(20) [not null, note: 'Morning | Evening | Anytime']
+  task_text varchar(255) [not null]
+  sort_order smallint [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (medical_record_id, sort_order)
+  }
+}
+
 Ref: pets.owner_id > users.id [delete: restrict]
 Ref: vet_profiles.user_id - users.id [delete: restrict]
 Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
@@ -255,5 +301,9 @@ Ref: invoices.promo_code_id > promo_codes.id [delete: set null]
 Ref: promo_code_redemptions.promo_code_id > promo_codes.id [delete: restrict]
 Ref: promo_code_redemptions.user_id > users.id [delete: restrict]
 Ref: promo_code_redemptions.appointment_id - appointments.id [delete: restrict]
+Ref: medical_records.appointment_id - appointments.id [delete: restrict]
+Ref: medical_records.pet_id > pets.id [delete: restrict]
+Ref: medical_records.vet_id > users.id [delete: restrict]
+Ref: care_plan_tasks.medical_record_id > medical_records.id [delete: cascade]
 Ref: preventive_records.pet_id > pets.id [delete: cascade]
 Ref: preventive_records.vet_id > users.id [delete: set null]

@@ -78,6 +78,13 @@
                                 <i class="bi bi-receipt me-1"></i>View Invoice
                             </a>
                         @endif
+                        @if($appointment->medicalRecord)
+                            <div class="mt-2">
+                                <a href="{{ route('prescriptions.show', $appointment->medicalRecord) }}" class="btn btn-sm ps-btn-pine">
+                                    <i class="bi bi-file-medical me-1"></i>View Digital Rx
+                                </a>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>

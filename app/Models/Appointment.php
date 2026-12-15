@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PetshashtoTaxonomy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -76,6 +77,11 @@ class Appointment extends Model
         return $this->hasOne(PromoCodeRedemption::class, 'appointment_id');
     }
 
+    public function medicalRecord(): HasOne
+    {
+        return $this->hasOne(MedicalRecord::class, 'appointment_id');
+    }
+
     public function consultModeLabel(): string
     {
         return match ($this->consult_mode) {
@@ -113,5 +119,51 @@ class Appointment extends Model
             'URGENT' => 'ps-tag-ochre',
             default => 'ps-tag-sand',
         };
+    }
+
+    public function triagePriorityRank(): int
+    {
+        return match ($this->triage_level) {
+            'CRITICAL' => 1,
+            'URGENT' => 2,
+            default => 3,
+        };
+    }
+
+    public function isActionable(): bool
+    {
+        return in_array($this->status, PetshashtoTaxonomy::ACTIONABLE_APPOINTMENT_STATUSES, true);
+    }
+
+    public function canMarkNoShow(?Carbon $asOf = null): bool
+    {
+        if (! $this->isActionable() || ! $this->appointment_date) {
+            return false;
+        }
+
+        $today = ($asOf ?? now())->copy()->startOfDay();
+
+        return $this->appointment_date->copy()->startOfDay()->lessThanOrEqualTo($today);
+    }
+
+    /**
+     * Cancel Appointment, mark split Invoice refunded, and restore any Promo Code eligibility.
+     */
+    public function cancelAndRefund(string $cancelledByRole, string $reason): void
+    {
+        $this->update([
+            'status' => 'cancelled',
+            'cancelled_by_role' => $cancelledByRole,
+            'cancellation_reason' => trim($reason),
+        ]);
+
+        if ($this->invoice) {
+            $this->invoice->update([
+                'payment_status' => 'refunded',
+                'refunded_at' => now(),
+            ]);
+        }
+
+        $this->promoCodeRedemption()->delete();
     }
 }

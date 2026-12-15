@@ -26,7 +26,7 @@ class AppointmentBookingController extends Controller
     {
         $appointments = Auth::user()
             ->ownerAppointments()
-            ->with(['pet', 'vet.vetProfile', 'invoice'])
+            ->with(['pet', 'vet.vetProfile', 'invoice', 'medicalRecord'])
             ->orderByDesc('appointment_date')
             ->orderByDesc('id')
             ->get();

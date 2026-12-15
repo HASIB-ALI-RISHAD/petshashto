@@ -113,6 +113,32 @@ class PetshashtoTaxonomy
         'completed',
     ];
 
+    public const ACTIONABLE_APPOINTMENT_STATUSES = [
+        'confirmed',
+        'in_progress',
+    ];
+
+    public const CARE_TASK_TIMES = [
+        'Morning',
+        'Evening',
+        'Anytime',
+    ];
+
+    public const RX_FREQUENCY_PRESETS = [
+        'Once daily (OD)',
+        'Twice daily (BD)',
+        'Three times daily (TID)',
+        'As needed (PRN)',
+    ];
+
+    public const CARE_PLAN_MIN_DAYS = 1;
+
+    public const CARE_PLAN_MAX_DAYS = 14;
+
+    public const CARE_PLAN_DEFAULT_DAYS = 5;
+
+    public const RX_AMENDMENT_WINDOW_HOURS = 24;
+
     public static function speciesBadgeIcon(string $species): string
     {
         return match ($species) {
