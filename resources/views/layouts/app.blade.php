@@ -259,6 +259,133 @@
             btn.disabled = false;
         }
     });
+
+    function syncCarePlanProgress(recordId, day, completed, total) {
+        const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+        const heading = document.querySelector(`.js-care-day-heading[data-record-id="${recordId}"]`);
+        const textEl = document.querySelector(`.js-care-progress-text[data-record-id="${recordId}"]`);
+        const barEl = document.querySelector(`.js-care-progress-bar[data-record-id="${recordId}"]`);
+
+        if (heading) heading.textContent = `Day ${day} Progress`;
+        if (textEl) textEl.textContent = `${completed} / ${total} completed (${percent}%)`;
+        if (barEl) {
+            barEl.style.width = `${percent}%`;
+            barEl.setAttribute('aria-valuenow', String(percent));
+        }
+    }
+
+    document.addEventListener('click', function (event) {
+        const dayTab = event.target.closest('.js-care-day-tab');
+        if (dayTab) {
+            const recordId = dayTab.dataset.recordId;
+            const day = dayTab.dataset.day;
+            const card = dayTab.closest('.js-care-plan-card');
+            if (!card) return;
+
+            card.querySelectorAll('.js-care-day-tab').forEach(function (tab) {
+                const isActive = tab.dataset.day === day;
+                tab.classList.toggle('ps-btn-pine', isActive);
+                tab.classList.toggle('ps-btn-outline', !isActive);
+            });
+            card.querySelectorAll('.js-care-day-panel').forEach(function (panel) {
+                panel.classList.toggle('d-none', panel.dataset.day !== day);
+            });
+
+            syncCarePlanProgress(
+                recordId,
+                day,
+                Number(dayTab.dataset.completed || 0),
+                Number(dayTab.dataset.total || 0)
+            );
+            return;
+        }
+
+        const pill = event.target.closest('.js-timeline-pill');
+        if (pill) {
+            const timeline = pill.closest('#medical-timeline');
+            if (!timeline || timeline.dataset.timelineLoaded !== 'all') return;
+
+            event.preventDefault();
+            const target = pill.dataset.timelineTarget || 'all';
+            timeline.querySelectorAll('.js-timeline-pill').forEach(function (btn) {
+                const isActive = btn.dataset.timelineTarget === target;
+                btn.classList.toggle('ps-btn-pine', isActive);
+                btn.classList.toggle('ps-btn-outline', !isActive);
+            });
+
+            let visibleCount = 0;
+            timeline.querySelectorAll('.js-timeline-entry').forEach(function (entry) {
+                const entryType = entry.dataset.entryType;
+                const matches = target === 'all'
+                    || (target === 'consultations' && entryType === 'consultation')
+                    || (target === 'preventive' && entryType === 'preventive');
+                entry.classList.toggle('d-none', !matches);
+                if (matches) visibleCount++;
+            });
+
+            const emptyNote = timeline.querySelector('.js-timeline-empty-filtered');
+            if (emptyNote) {
+                emptyNote.classList.toggle('d-none', visibleCount > 0);
+            }
+        }
+    });
+
+    document.addEventListener('change', async function (event) {
+        const checkbox = event.target.closest('.js-care-checkoff');
+        if (!checkbox) return;
+
+        const url = checkbox.dataset.checkoffUrl;
+        const recordId = checkbox.dataset.recordId;
+        const day = Number(checkbox.dataset.day || 1);
+        const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        if (!url || !csrfMeta) return;
+
+        checkbox.disabled = true;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfMeta.getAttribute('content') || '',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({ day_number: day }),
+            });
+
+            if (!response.ok) {
+                checkbox.checked = !checkbox.checked;
+                return;
+            }
+
+            const data = await response.json();
+            const checked = Boolean(data.checked);
+            checkbox.checked = checked;
+
+            const label = checkbox.closest('.form-check')?.querySelector('label');
+            if (label) {
+                label.classList.toggle('text-decoration-line-through', checked);
+                label.classList.toggle('ps-muted', checked);
+            }
+
+            const tab = document.querySelector(`.js-care-day-tab[data-record-id="${recordId}"][data-day="${day}"]`);
+            if (tab) {
+                tab.dataset.completed = String(data.completed_count ?? 0);
+                tab.dataset.total = String(data.total_count ?? 0);
+            }
+
+            syncCarePlanProgress(
+                recordId,
+                day,
+                Number(data.completed_count ?? 0),
+                Number(data.total_count ?? 0)
+            );
+        } catch (_err) {
+            checkbox.checked = !checkbox.checked;
+        } finally {
+            checkbox.disabled = false;
+        }
+    });
     </script>
     @stack('scripts')
 </body>

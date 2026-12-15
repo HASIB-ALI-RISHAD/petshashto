@@ -334,6 +334,47 @@ class AppointmentBookingController extends Controller
             ->with('success', 'Appointment confirmed! Your slot is locked and your split Invoice is ready.');
     }
 
+    public function submitReview(Request $request, Appointment $appointment): RedirectResponse
+    {
+        abort_unless((int) $appointment->owner_id === (int) Auth::id(), 403);
+
+        $validated = $request->validate([
+            'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'review_text' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($appointment, $validated): void {
+            $locked = Appointment::query()
+                ->whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== 'completed') {
+                throw ValidationException::withMessages([
+                    'review' => 'Verified Reviews can only be submitted after a Consultation is completed.',
+                ]);
+            }
+
+            if ($locked->rating !== null || $locked->reviewed_at !== null) {
+                throw ValidationException::withMessages([
+                    'review' => 'A Verified Review has already been submitted for this Appointment.',
+                ]);
+            }
+
+            $reviewText = trim((string) ($validated['review_text'] ?? ''));
+
+            $locked->update([
+                'rating' => (int) $validated['rating'],
+                'review_text' => $reviewText !== '' ? $reviewText : null,
+                'reviewed_at' => now(),
+            ]);
+        });
+
+        return redirect()
+            ->route('owner.appointments.index')
+            ->with('success', 'Thank you! Your Verified Review has been published.');
+    }
+
     private function parseDateWithinHorizon(string $dateStr): ?Carbon
     {
         $trimmed = trim($dateStr);

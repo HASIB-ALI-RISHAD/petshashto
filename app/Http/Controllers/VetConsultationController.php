@@ -18,13 +18,14 @@ use Illuminate\View\View;
 
 class VetConsultationController extends Controller
 {
-    public function show(Appointment $appointment): View
+    public function show(Request $request, Appointment $appointment): View
     {
         $this->authorizeVetAppointment($appointment);
 
         $appointment->load([
             'pet.preventiveRecords.vet',
-            'pet.medicalRecords.vet',
+            'pet.medicalRecords.vet.vetProfile',
+            'pet.medicalRecords.appointment',
             'owner',
             'invoice',
             'medicalRecord.carePlanTasks',
@@ -34,15 +35,17 @@ class VetConsultationController extends Controller
         $record = $appointment->medicalRecord;
         $vetProfile = Auth::user()->vetProfile;
 
+        $timelineFilter = $pet::normalizeTimelineFilter($request->query('timeline'));
+        $timelineEntries = $pet->unifiedMedicalTimeline($timelineFilter);
+
         return view('vet.consultation', [
             'appointment' => $appointment,
             'pet' => $pet,
             'record' => $record,
             'vetProfile' => $vetProfile,
-            'preventiveRecords' => $pet->preventiveRecords,
-            'priorConsultations' => $pet->medicalRecords
-                ->where('appointment_id', '!=', $appointment->id)
-                ->values(),
+            'timelineEntries' => $timelineEntries,
+            'timelineFilter' => $timelineFilter,
+            'weightPoints' => $pet->weightTrendPoints(),
             'frequencyPresets' => PetshashtoTaxonomy::RX_FREQUENCY_PRESETS,
             'careTaskTimes' => PetshashtoTaxonomy::CARE_TASK_TIMES,
             'careTypes' => PetshashtoTaxonomy::PREVENTIVE_CARE_TYPES,

@@ -139,6 +139,17 @@ class PetshashtoTaxonomy
 
     public const RX_AMENDMENT_WINDOW_HOURS = 24;
 
+    public const FOLLOW_UP_OVERDUE_WINDOW_DAYS = 14;
+
+    public const FOLLOW_UP_UPCOMING_WINDOW_DAYS = 7;
+
+    public const DIRECTORY_SORTS = [
+        'rating',
+        'lowest_fee',
+        'most_reviewed',
+        'available_today',
+    ];
+
     public static function speciesBadgeIcon(string $species): string
     {
         return match ($species) {

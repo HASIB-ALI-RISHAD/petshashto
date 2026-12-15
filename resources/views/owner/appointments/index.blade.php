@@ -87,6 +87,50 @@
                         @endif
                     </div>
                 </div>
+
+                @if($appointment->canBeReviewed())
+                    <div class="mt-3 pt-3 border-top" style="border-color:rgba(20,49,41,0.1) !important;">
+                        <details>
+                            <summary class="small fw-semibold" style="cursor:pointer;color:var(--ps-pine);">
+                                <i class="bi bi-star me-1"></i>Leave a Verified Review
+                            </summary>
+                            <form method="POST" action="{{ route('owner.appointments.review', $appointment) }}" class="mt-2 p-3 rounded-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.12);">
+                                @csrf
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-semibold mb-1">Rating</label>
+                                        <select name="rating" class="form-select form-select-sm" required>
+                                            <option value="5">5 ★ — Excellent</option>
+                                            <option value="4">4 ★ — Very Good</option>
+                                            <option value="3">3 ★ — Good</option>
+                                            <option value="2">2 ★ — Fair</option>
+                                            <option value="1">1 ★ — Poor</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold mb-1">Comment (Optional)</label>
+                                        <input type="text" name="review_text" maxlength="1000" class="form-control form-control-sm" placeholder="Share how the Consultation went...">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <button type="submit" class="btn btn-sm ps-btn-pine w-100">Submit Verified Review</button>
+                                    </div>
+                                </div>
+                            </form>
+                        </details>
+                    </div>
+                @elseif($appointment->hasReview())
+                    <div class="mt-3 pt-3 border-top small" style="border-color:rgba(20,49,41,0.1) !important;">
+                        <span class="ps-tag ps-tag-ochre me-2">Verified Review · {{ $appointment->rating }} / 5 ★</span>
+                        <span class="ps-muted">{{ $appointment->reviewed_at?->format('d M Y') }}</span>
+                        @if($appointment->review_text)
+                            <div class="mt-1">{{ $appointment->review_text }}</div>
+                        @endif
+                    </div>
+                @elseif($appointment->status === 'no_show')
+                    <div class="mt-3 pt-2 border-top small ps-muted" style="border-color:rgba(20,49,41,0.1) !important;">
+                        Verified Reviews are unavailable for No-Show Appointments.
+                    </div>
+                @endif
             </div>
         @endforeach
     </div>

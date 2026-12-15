@@ -167,4 +167,66 @@ class MedicalRecord extends Model
                 ->delete();
         }
     }
+
+    public function carePlanStartDate(): Carbon
+    {
+        return ($this->vet_signed_at ?? now())->copy()->startOfDay();
+    }
+
+    public function carePlanTotalDays(): int
+    {
+        return max(
+            PetshashtoTaxonomy::CARE_PLAN_MIN_DAYS,
+            min(PetshashtoTaxonomy::CARE_PLAN_MAX_DAYS, (int) ($this->care_plan_days ?: PetshashtoTaxonomy::CARE_PLAN_DEFAULT_DAYS))
+        );
+    }
+
+    public function carePlanEndDate(): Carbon
+    {
+        return $this->carePlanStartDate()->copy()->addDays($this->carePlanTotalDays() - 1);
+    }
+
+    public function currentCarePlanDay(?Carbon $asOf = null): int
+    {
+        $today = ($asOf ?? now())->copy()->startOfDay();
+        $day = (int) $this->carePlanStartDate()->diffInDays($today, false) + 1;
+
+        return max(1, min($this->carePlanTotalDays(), $day));
+    }
+
+    public function isCarePlanRunningToday(?Carbon $asOf = null): bool
+    {
+        $hasTasks = $this->relationLoaded('carePlanTasks')
+            ? $this->carePlanTasks->isNotEmpty()
+            : $this->carePlanTasks()->exists();
+
+        if (! $hasTasks) {
+            return false;
+        }
+
+        $today = ($asOf ?? now())->copy()->startOfDay();
+
+        return $today->betweenIncluded($this->carePlanStartDate(), $this->carePlanEndDate());
+    }
+
+    /**
+     * @return array{day_number: int, completed: int, total: int, percent: int}
+     */
+    public function carePlanDayProgress(int $dayNumber): array
+    {
+        $tasks = $this->relationLoaded('carePlanTasks')
+            ? $this->carePlanTasks
+            : $this->carePlanTasks()->with('checkoffs')->get();
+
+        $total = $tasks->count();
+        $completed = $tasks->filter(fn (CarePlanTask $task): bool => $task->isCompletedOnDay($dayNumber))->count();
+        $percent = $total > 0 ? (int) round(($completed / $total) * 100) : 0;
+
+        return [
+            'day_number' => $dayNumber,
+            'completed' => $completed,
+            'total' => $total,
+            'percent' => $percent,
+        ];
+    }
 }

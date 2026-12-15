@@ -78,6 +78,14 @@ class VetProfile extends Model
             ->orderByDesc('id');
     }
 
+    public function verifiedReviewsQuery(): Builder
+    {
+        return Appointment::query()
+            ->where('vet_id', $this->user_id)
+            ->where('status', 'completed')
+            ->whereNotNull('rating');
+    }
+
     /**
      * Compute the next +30-day Listing Plan coverage window (stacking when unexpired, fresh start when expired).
      *

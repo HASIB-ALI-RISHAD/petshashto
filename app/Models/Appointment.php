@@ -166,4 +166,14 @@ class Appointment extends Model
 
         $this->promoCodeRedemption()->delete();
     }
+
+    public function hasReview(): bool
+    {
+        return $this->rating !== null;
+    }
+
+    public function canBeReviewed(): bool
+    {
+        return $this->status === 'completed' && ! $this->hasReview();
+    }
 }

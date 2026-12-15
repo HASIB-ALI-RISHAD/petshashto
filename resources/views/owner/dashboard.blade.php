@@ -35,6 +35,86 @@
     </div>
 </div>
 
+{{-- Follow-Up Reminder Banners --}}
+@if($followUpReminders->isNotEmpty())
+    <div class="mb-4">
+        @foreach($followUpReminders as $reminder)
+            <x-follow-up-banner :reminder="$reminder" />
+        @endforeach
+    </div>
+@endif
+
+{{-- Active Care Plan Today Widget --}}
+@if($activeCarePlans->isNotEmpty())
+    <div class="ps-frame p-4 mb-4" style="border-color:rgba(20,49,41,0.2);">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <span class="ps-tag ps-tag-pine mb-1">POST-VISIT CARE PLAN</span>
+                <h2 class="ps-serif fs-4 mb-0">Active Care Plan Today</h2>
+            </div>
+            <a href="{{ route('owner.care-plans.index') }}" class="small fw-semibold text-decoration-none" style="color:var(--ps-pine);">Open Full Checklist →</a>
+        </div>
+
+        <div class="d-grid gap-3">
+            @foreach($activeCarePlans as $plan)
+                @php
+                    $todayDay = $plan->currentCarePlanDay();
+                    $totalDays = $plan->carePlanTotalDays();
+                    $todayProgress = $plan->carePlanDayProgress($todayDay);
+                @endphp
+                <div class="p-3 rounded-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.12);">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div>
+                            <strong>{{ $plan->pet?->name }}</strong>
+                            <span class="ps-tag ps-tag-pine ms-1">Day {{ $todayDay }} of {{ $totalDays }}</span>
+                            <span class="small ps-muted ms-1">· {{ $plan->soap_assessment }}</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-3 small">
+                            <span class="fw-semibold js-care-progress-text" data-record-id="dash-{{ $plan->id }}" style="color:var(--ps-pine);">
+                                {{ $todayProgress['completed'] }} / {{ $todayProgress['total'] }} completed ({{ $todayProgress['percent'] }}%)
+                            </span>
+                            <a href="{{ route('owner.care-plans.index', ['record' => $plan->id, 'day' => $todayDay]) }}" class="btn btn-sm ps-btn-outline">Open</a>
+                        </div>
+                    </div>
+
+                    <div class="progress mb-3" style="height:6px;background:rgba(20,49,41,0.1);">
+                        <div class="progress-bar js-care-progress-bar"
+                             data-record-id="dash-{{ $plan->id }}"
+                             style="width:{{ $todayProgress['percent'] }}%;background:var(--ps-pine);"
+                             aria-valuenow="{{ $todayProgress['percent'] }}"
+                             aria-valuemin="0"
+                             aria-valuemax="100"></div>
+                    </div>
+
+                    <div class="row g-2">
+                        @foreach($plan->carePlanTasks as $task)
+                            @php
+                                $checked = $task->isCompletedOnDay($todayDay);
+                                $dashInputId = "dash-cp-{$plan->id}-t{$task->id}";
+                            @endphp
+                            <div class="col-md-6">
+                                <div class="form-check small mb-0">
+                                    <input type="checkbox"
+                                           class="form-check-input js-care-checkoff"
+                                           id="{{ $dashInputId }}"
+                                           data-checkoff-url="{{ route('owner.care-tasks.checkoff', $task) }}"
+                                           data-record-id="dash-{{ $plan->id }}"
+                                           data-task-id="{{ $task->id }}"
+                                           data-day="{{ $todayDay }}"
+                                           @checked($checked)>
+                                    <label for="{{ $dashInputId }}" class="form-check-label {{ $checked ? 'text-decoration-line-through ps-muted' : '' }}">
+                                        <span class="ps-tag ps-tag-sand me-1">{{ $task->time_of_day }}</span>{{ $task->task_text }}
+                                    </label>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+@endif
+
 {{-- Active Pet Passports Summary --}}
 <div class="ps-frame p-4 mb-4">
     <div class="d-flex justify-content-between align-items-center mb-3">

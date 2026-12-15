@@ -44,7 +44,14 @@
                             @endauth
                         </div>
                         <div class="fw-semibold mb-1">{{ $vet->degree }} · {{ $vet->specialty }}</div>
-                        <div class="small ps-muted">Trusted Practitioner · {{ $vet->district }}</div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 small ps-muted">
+                            <span>Trusted Practitioner · {{ $vet->district }}</span>
+                            @if($reviewCount > 0 && $averageRating !== null)
+                                <span class="ps-tag ps-tag-ochre">★ {{ number_format($averageRating, 1) }} ({{ $reviewCount }} {{ $reviewCount === 1 ? 'review' : 'reviews' }})</span>
+                            @else
+                                <span class="ps-tag ps-tag-sand">No reviews yet</span>
+                            @endif
+                        </div>
                     </div>
                 </div>
 
@@ -108,10 +115,45 @@
 
             {{-- Verified Reviews Section --}}
             <div class="ps-frame p-4">
-                <h2 class="ps-serif fs-4 mb-1">Verified Post-Visit Reviews</h2>
-                <p class="small ps-muted mb-0">
-                    Verified 1–5★ patient reviews appear here automatically once Pet Parents complete Appointments in Phase 1.
-                </p>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h2 class="ps-serif fs-4 mb-0">Verified Post-Visit Reviews ({{ $reviewCount }})</h2>
+                        <div class="small ps-muted">Submitted exclusively by Pet Parents after completed Consultations.</div>
+                    </div>
+                    @if($reviewCount > 0 && $averageRating !== null)
+                        <span class="ps-tag ps-tag-ochre">★ {{ number_format($averageRating, 1) }} Average</span>
+                    @endif
+                </div>
+
+                @if($reviews->isEmpty())
+                    <p class="small ps-muted mb-0">
+                        No Verified Reviews yet for {{ $vet->user->name }}.
+                    </p>
+                @else
+                    <div class="d-grid gap-3">
+                        @foreach($reviews as $rev)
+                            <div class="p-3 rounded-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.12);">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+                                    <div>
+                                        <strong>{{ $rev->owner?->name ?? 'Pet Parent' }}</strong>
+                                        @if($rev->pet)
+                                            <span class="small ps-muted">· {{ $rev->pet->species }} ({{ $rev->pet->name }})</span>
+                                        @endif
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 small">
+                                        <span class="ps-tag ps-tag-ochre">{{ str_repeat('★', (int) $rev->rating) }} {{ $rev->rating }}/5</span>
+                                        <span class="ps-muted">{{ $rev->reviewed_at?->format('d M Y') }}</span>
+                                    </div>
+                                </div>
+                                @if($rev->review_text)
+                                    <p class="small mb-0 mt-1">{{ $rev->review_text }}</p>
+                                @else
+                                    <div class="small ps-muted mt-1">Rated {{ $rev->rating }}/5 stars after completed visit.</div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         </div>
 

@@ -1,4 +1,4 @@
-// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (14 Domain Tables)
+// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (15 Domain Tables)
 // Paste directly into https://dbdiagram.io/d
 
 TableGroup accounts_and_pets {
@@ -24,6 +24,7 @@ TableGroup bookings_and_monetization {
 TableGroup clinical_and_support {
   medical_records
   care_plan_tasks
+  care_plan_checkoffs
   preventive_records
 }
 
@@ -285,6 +286,17 @@ Table care_plan_tasks {
   }
 }
 
+Table care_plan_checkoffs {
+  id bigint [primary key, increment]
+  care_plan_task_id bigint [not null]
+  day_number tinyint [not null]
+  completed_at datetime [not null]
+
+  indexes {
+    (care_plan_task_id, day_number) [unique]
+  }
+}
+
 Ref: pets.owner_id > users.id [delete: restrict]
 Ref: vet_profiles.user_id - users.id [delete: restrict]
 Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
@@ -305,5 +317,6 @@ Ref: medical_records.appointment_id - appointments.id [delete: restrict]
 Ref: medical_records.pet_id > pets.id [delete: restrict]
 Ref: medical_records.vet_id > users.id [delete: restrict]
 Ref: care_plan_tasks.medical_record_id > medical_records.id [delete: cascade]
+Ref: care_plan_checkoffs.care_plan_task_id > care_plan_tasks.id [delete: cascade]
 Ref: preventive_records.pet_id > pets.id [delete: cascade]
 Ref: preventive_records.vet_id > users.id [delete: set null]

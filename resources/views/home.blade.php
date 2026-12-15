@@ -57,7 +57,7 @@
                 <h2 class="ps-serif fs-2 mb-0">Available Veterinarians</h2>
                 <div class="small ps-muted">{{ $vets->count() }} verified listing{{ $vets->count() === 1 ? '' : 's' }} accepting bookings across Bangladesh</div>
             </div>
-            @if(array_filter($filters))
+            @if($filters['district'] !== '' || $filters['thana_area'] !== '' || $filters['species'] !== '' || $filters['mode'] !== '' || $filters['service'] !== '' || $filters['q'] !== '' || $filters['sort'] !== 'rating')
                 <a href="{{ route('home') }}#directory" class="btn btn-sm ps-btn-outline">Reset Filters</a>
             @endif
         </div>
@@ -116,9 +116,10 @@
                 <div class="col-md-3">
                     <label class="form-label small fw-semibold mb-1">Sort By</label>
                     <select name="sort" class="form-select form-select-sm">
+                        <option value="rating" @selected($filters['sort'] === 'rating')>Highest Rated</option>
                         <option value="lowest_fee" @selected($filters['sort'] === 'lowest_fee')>Lowest Consultation Fee</option>
+                        <option value="most_reviewed" @selected($filters['sort'] === 'most_reviewed')>Most Reviewed</option>
                         <option value="available_today" @selected($filters['sort'] === 'available_today')>Most Available Today</option>
-                        <option value="newest" @selected($filters['sort'] === 'newest')>Recently Joined</option>
                     </select>
                 </div>
                 <div class="col-md-6 d-flex align-items-end justify-content-md-end">
@@ -139,9 +140,15 @@
                                     <div class="ps-monogram">{{ $vet->initials() }}</div>
                                 @endif
                                 <div>
+                                    @php $stat = $reviewStats[(int) $vet->user_id] ?? ['avg_rating' => 0, 'review_count' => 0]; @endphp
                                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                         <h3 class="ps-serif fs-4 mb-0">{{ $vet->user->name }}</h3>
                                         <span class="ps-tag ps-tag-pine">{{ $vet->listingStatus() }}</span>
+                                        @if($stat['review_count'] > 0)
+                                            <span class="ps-tag ps-tag-ochre">★ {{ number_format($stat['avg_rating'], 1) }} ({{ $stat['review_count'] }})</span>
+                                        @else
+                                            <span class="ps-tag ps-tag-sand">New</span>
+                                        @endif
                                     </div>
                                     <div class="small fw-semibold mb-1">{{ $vet->degree }} · {{ $vet->specialty }}</div>
                                     <div class="small ps-muted">

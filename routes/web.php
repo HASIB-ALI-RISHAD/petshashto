@@ -6,6 +6,7 @@ use App\Http\Controllers\AppointmentBookingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\OwnerCarePlanController;
 use App\Http\Controllers\OwnerFavoriteController;
 use App\Http\Controllers\OwnerPetController;
 use App\Http\Controllers\OwnerPreventiveRecordController;
@@ -49,12 +50,10 @@ Route::middleware(['auth', 'role:owner'])
         Route::get('/book/{vet}', [AppointmentBookingController::class, 'create'])->name('book');
         Route::post('/book/{vet}', [AppointmentBookingController::class, 'store'])->name('book.store');
         Route::get('/appointments', [AppointmentBookingController::class, 'index'])->name('appointments.index');
+        Route::post('/appointments/{appointment}/review', [AppointmentBookingController::class, 'submitReview'])->name('appointments.review');
 
-        Route::get('/care-plans', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Pet Parent Portal',
-            'pageTitle' => 'Interactive Care Checklists',
-            'phaseNote' => 'Scheduled for Phase 1 (Ticket 09): Day 1–N post-visit Morning/Evening/Anytime Care Plan checklists synced with Veterinarian Consultations.',
-        ]))->name('care-plans.index');
+        Route::get('/care-plans', [OwnerCarePlanController::class, 'index'])->name('care-plans.index');
+        Route::post('/care-tasks/{task}/checkoff', [OwnerCarePlanController::class, 'toggleCheckoff'])->name('care-tasks.checkoff');
 
         Route::get('/tickets', fn () => view('portal.coming_soon', [
             'portalTitle' => 'Pet Parent Portal',

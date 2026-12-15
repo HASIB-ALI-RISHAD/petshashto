@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Appointment;
+use App\Models\CarePlanCheckoff;
 use App\Models\Invoice;
 use App\Models\MedicalRecord;
 use App\Models\Pet;
@@ -507,6 +508,9 @@ class DatabaseSeeder extends Seeder
             'ai_triage_json' => null,
             'online_meeting_link' => null,
             'status' => 'completed',
+            'rating' => 5,
+            'review_text' => 'Very patient with Milo and carefully flagged his Penicillin allergy on the Digital Rx.',
+            'reviewed_at' => now()->subDay(),
         ]);
         Invoice::create([
             'invoice_no' => 'INV-2026-0000',
@@ -554,6 +558,216 @@ class DatabaseSeeder extends Seeder
             ['id' => null, 'time_of_day' => 'Morning', 'task_text' => 'Wipe chin gently with Chlorhexidine pad'],
             ['id' => null, 'time_of_day' => 'Evening', 'task_text' => 'Repeat chin clean after dinner and dry softly'],
             ['id' => null, 'time_of_day' => 'Anytime', 'task_text' => 'Wash ceramic food and water bowls daily'],
+        ]);
+
+        // Seed Day 1 complete (3/3) and Day 2 partial (2/3) Care Plan checkoffs on Milo's active Care Plan
+        $miloTasks = $miloRecord->carePlanTasks()->get();
+        foreach ($miloTasks as $idx => $task) {
+            CarePlanCheckoff::create([
+                'care_plan_task_id' => $task->id,
+                'day_number' => 1,
+                'completed_at' => now()->subDays(2)->addHours($idx + 1),
+            ]);
+            if ($idx < 2) {
+                CarePlanCheckoff::create([
+                    'care_plan_task_id' => $task->id,
+                    'day_number' => 2,
+                    'completed_at' => now()->subDay()->addHours($idx + 1),
+                ]);
+            }
+        }
+
+        // Milo's 2nd earlier completed visit (-45d, 3.40 kg -> 3.70 kg Weight Trend + 2nd 5-star review for Dr. Mahmudul)
+        $miloOlderAppt = Appointment::create([
+            'booking_code' => 'PS-MILO99',
+            'pet_id' => $milo->id,
+            'owner_id' => $farhana->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Wellness Exam',
+            'appointment_date' => now()->subDays(45)->toDateString(),
+            'time_window' => 'Morning (10AM-1PM)',
+            'symptoms' => 'Annual weight check and coat evaluation.',
+            'triage_level' => 'ROUTINE',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'completed',
+            'rating' => 5,
+            'review_text' => 'Gentle handling and clear dietary advice for Milo.',
+            'reviewed_at' => now()->subDays(44),
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0006',
+            'appointment_id' => $miloOlderAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $mahmudProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $mahmudProfile->clinic_fee,
+            'payment_method' => 'bKash',
+            'payment_status' => 'paid',
+        ]);
+        MedicalRecord::create([
+            'appointment_id' => $miloOlderAppt->id,
+            'pet_id' => $milo->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'recorded_weight_kg' => 3.40,
+            'temperature_c' => 38.3,
+            'shorthand_notes' => 'Healthy baseline adult wellness exam.',
+            'soap_subjective' => 'Routine wellness evaluation and weight baseline.',
+            'soap_objective' => 'Heart & lungs clear; body condition score 4/9.',
+            'soap_assessment' => 'Healthy indoor Persian cat.',
+            'soap_plan' => 'High-protein wet diet twice daily to maintain lean mass.',
+            'safety_warnings' => 'Avoid Penicillin/Amoxicillin antibiotics due to recorded allergy.',
+            'rx_items' => [],
+            'care_plan_days' => 3,
+            'care_plan_diet' => 'Balanced wet food twice daily.',
+            'care_plan_red_flags' => ['Sudden appetite loss'],
+            'ai_source' => null,
+            'follow_up_date' => null,
+            'vet_signed_at' => now()->subDays(45),
+            'amended_at' => null,
+        ]);
+
+        // Archived Rio's historical completed avian visit (-30d with Dr. Farzana + 5-star review)
+        $rioCompletedAppt = Appointment::create([
+            'booking_code' => 'PS-RIO01',
+            'pet_id' => $rio->id,
+            'owner_id' => $farhana->id,
+            'vet_id' => $farzanaProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Wellness Exam',
+            'appointment_date' => now()->subDays(30)->toDateString(),
+            'time_window' => 'Evening (5PM-9PM)',
+            'symptoms' => 'Beak trim and feather conditioning wellness visit.',
+            'triage_level' => 'ROUTINE',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'completed',
+            'rating' => 5,
+            'review_text' => 'Handled Rio calmly with specialized avian care knowledge.',
+            'reviewed_at' => now()->subDays(29),
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0007',
+            'appointment_id' => $rioCompletedAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $farzanaProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $farzanaProfile->clinic_fee,
+            'payment_method' => 'Card',
+            'payment_status' => 'paid',
+        ]);
+        MedicalRecord::create([
+            'appointment_id' => $rioCompletedAppt->id,
+            'pet_id' => $rio->id,
+            'vet_id' => $farzanaProfile->user_id,
+            'recorded_weight_kg' => 0.10,
+            'temperature_c' => null,
+            'shorthand_notes' => 'Healthy Cockatiel wing & beak conditioning.',
+            'soap_subjective' => 'Annual avian wellness exam.',
+            'soap_objective' => 'Clean nares, smooth plumage, bright eyes.',
+            'soap_assessment' => 'Healthy avian companion.',
+            'soap_plan' => 'Maintain cuttlebone mineral block and daily sunlight.',
+            'safety_warnings' => 'Keep away from Teflon fumes and ceiling fans.',
+            'rx_items' => [],
+            'care_plan_days' => 3,
+            'care_plan_diet' => 'Pellets, millet spray moderation, leafy greens.',
+            'care_plan_red_flags' => ['Fluffed feathers all day', 'Tail bobbing'],
+            'ai_source' => null,
+            'follow_up_date' => null,
+            'vet_signed_at' => now()->subDays(30),
+            'amended_at' => null,
+        ]);
+
+        // Rex's -5d unreviewed completed Consultation (Tanvir Ahmed with Dr. Farzana)
+        $rexCompletedAppt = Appointment::create([
+            'booking_code' => 'PS-REX01',
+            'pet_id' => $rex->id,
+            'owner_id' => $tanvir->id,
+            'vet_id' => $farzanaProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Wellness Exam',
+            'appointment_date' => now()->subDays(5)->toDateString(),
+            'time_window' => 'Morning (10AM-1PM)',
+            'symptoms' => 'Annual hip gait check and coat checkup.',
+            'triage_level' => 'ROUTINE',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'completed',
+            'rating' => null,
+            'review_text' => null,
+            'reviewed_at' => null,
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0008',
+            'appointment_id' => $rexCompletedAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $farzanaProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $farzanaProfile->clinic_fee,
+            'payment_method' => 'bKash',
+            'payment_status' => 'paid',
+        ]);
+        MedicalRecord::create([
+            'appointment_id' => $rexCompletedAppt->id,
+            'pet_id' => $rex->id,
+            'vet_id' => $farzanaProfile->user_id,
+            'recorded_weight_kg' => 28.50,
+            'temperature_c' => 38.4,
+            'shorthand_notes' => 'Normal stifle & hip range of motion.',
+            'soap_subjective' => 'Annual mobility wellness check for German Shepherd.',
+            'soap_objective' => 'Weight 28.50 kg, brisk gait, normal temperature.',
+            'soap_assessment' => 'Healthy adult working breed dog.',
+            'soap_plan' => 'Maintain joint omega supplementation and controlled exercise.',
+            'safety_warnings' => 'Avoid Sulfonamide antimicrobials due to recorded allergy.',
+            'rx_items' => [],
+            'care_plan_days' => 5,
+            'care_plan_diet' => 'Large breed adult dry kibble split twice daily.',
+            'care_plan_red_flags' => ['Limping after rest'],
+            'ai_source' => null,
+            'follow_up_date' => null,
+            'vet_signed_at' => now()->subDays(5),
+            'amended_at' => null,
+        ]);
+
+        // Rex's -20d No-Show Appointment (deposit retained, Verified Reviews blocked)
+        $rafiqProfile = $seededVets['rafiq@petshashto.bd'];
+        $rexNoShowAppt = Appointment::create([
+            'booking_code' => 'PS-REX00',
+            'pet_id' => $rex->id,
+            'owner_id' => $tanvir->id,
+            'vet_id' => $rafiqProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Wellness Exam',
+            'appointment_date' => now()->subDays(20)->toDateString(),
+            'time_window' => 'Evening (5PM-9PM)',
+            'symptoms' => 'Missed evening wellness checkup.',
+            'triage_level' => 'ROUTINE',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'no_show',
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0009',
+            'appointment_id' => $rexNoShowAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $rafiqProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $rafiqProfile->clinic_fee,
+            'payment_method' => 'Card',
+            'payment_status' => 'paid',
         ]);
 
         $bellaCompletedAppt = Appointment::create([

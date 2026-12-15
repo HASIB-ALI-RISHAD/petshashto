@@ -52,6 +52,10 @@
     </div>
 </div>
 
+@if($followUpReminder)
+    <x-follow-up-banner :reminder="$followUpReminder" />
+@endif
+
 {{-- Due / Overdue Preventive Alerts Card --}}
 @if($overdueRecords->isNotEmpty() || $dueSoonRecords->isNotEmpty())
     <div class="ps-frame p-4 mb-4" style="border-color:{{ $overdueRecords->isNotEmpty() ? 'rgba(166,50,40,0.32)' : 'rgba(201,123,36,0.35)' }};">
@@ -85,80 +89,17 @@
     </div>
 @endif
 
-{{-- Preventive Care Tracking (+ Log Preventive Record & History List) --}}
-<div class="ps-frame p-4 mb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <h2 class="ps-serif fs-4 mb-0">Preventive Records ({{ $preventiveRecords->count() }})</h2>
-            <div class="small ps-muted">Track vaccinations, deworming, and flea/tick treatments. Veterinarian-logged records stay read-only.</div>
-        </div>
-    </div>
+{{-- Longitudinal Weight Trend Chart --}}
+<x-weight-trend-chart :points="$weightPoints" />
 
-    <details class="p-3 rounded-3 mb-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.12);" @if($errors->hasAny(['care_type', 'item_name', 'administered_date', 'next_due_date', 'batch_no', 'notes'])) open @endif>
-        <summary class="small fw-semibold" style="cursor:pointer;color:var(--ps-pine);">
-            + Log Preventive Record
-        </summary>
-        <form method="POST" action="{{ route('owner.pets.preventive-records.store', $pet) }}" class="mt-3">
-            @csrf
-            <x-preventive-record-fields :care-types="$careTypes" :use-old-input="true" submit-label="Save Preventive Record" />
-        </form>
-    </details>
-
-    @if($preventiveRecords->isEmpty())
-        <div class="p-3 rounded-3 small ps-muted" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.12);">
-            No Preventive Records logged yet for {{ $pet->name }}. Use "+ Log Preventive Record" above to record vaccines, deworming, or flea/tick doses.
-        </div>
-    @else
-        <div class="d-grid gap-2">
-            @foreach($preventiveRecords as $record)
-                <div class="p-3 rounded-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.12);">
-                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-                        <div>
-                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                <strong>{{ $record->item_name }}</strong>
-                                <span class="ps-tag ps-tag-sand">{{ $record->care_type }}</span>
-                                <span class="ps-tag {{ $record->countdownBadgeClass() }}">{{ $record->countdownLabel() }}</span>
-                                <span class="ps-tag {{ $record->isVetLogged() ? 'ps-tag-pine' : 'ps-tag-sand' }}">
-                                    @if($record->isVetLogged())
-                                        <i class="bi bi-patch-check-fill me-1"></i>
-                                    @endif
-                                    {{ $record->loggedByLabel() }}
-                                </span>
-                            </div>
-                            <div class="small ps-muted">
-                                Administered: {{ $record->administered_date->format('d M Y') }}
-                                · Next due: {{ $record->next_due_date->format('d M Y') }}
-                                @if($record->batch_no) · Batch: {{ $record->batch_no }} @endif
-                            </div>
-                            @if($record->notes)
-                                <div class="small mt-1">{{ $record->notes }}</div>
-                            @endif
-                        </div>
-
-                        @if(! $record->isVetLogged())
-                            <form method="POST" action="{{ route('owner.preventive-records.destroy', $record) }}" onsubmit="return confirm('Delete this self-logged Preventive Record?');">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm ps-btn-outline text-danger">Delete</button>
-                            </form>
-                        @endif
-                    </div>
-
-                    @if(! $record->isVetLogged())
-                        <details class="mt-2 pt-2 border-top" style="border-color:rgba(20,49,41,0.1) !important;">
-                            <summary class="small fw-semibold" style="cursor:pointer;color:var(--ps-pine);">Edit Entry</summary>
-                            <form method="POST" action="{{ route('owner.preventive-records.update', $record) }}" class="mt-2">
-                                @csrf
-                                @method('PUT')
-                                <x-preventive-record-fields :care-types="$careTypes" :record="$record" submit-label="Update Record" />
-                            </form>
-                        </details>
-                    @endif
-                </div>
-            @endforeach
-        </div>
-    @endif
-</div>
+{{-- Unified Reverse-Chronological Medical Timeline & Preventive Care --}}
+<x-unified-medical-timeline
+    :entries="$timelineEntries"
+    :filter="$timelineFilter"
+    :allow-preventive-actions="true"
+    :care-types="$careTypes"
+    :pet="$pet"
+/>
 
 <div class="row g-4">
     <div class="col-lg-7">
@@ -253,11 +194,10 @@
         </div>
 
         <div class="ps-frame p-4" style="background:var(--ps-canvas);">
-            <h3 class="ps-serif fs-5 mb-2">Phase 1 Modules on This Passport</h3>
-            <ul class="small ps-muted mb-0 ps-3">
-                <li>Unified Reverse-Chronological Medical Timeline &amp; Weight Chart (Ticket 09)</li>
-                <li>Pet Safety &amp; Bangladesh Vaccine Advisor (Ticket 10)</li>
-            </ul>
+            <h3 class="ps-serif fs-5 mb-2">Pet Safety &amp; Vaccine Advisor</h3>
+            <p class="small ps-muted mb-0">
+                On-demand Gemini AI guidance grounded in {{ $pet->name }}'s species, weight, and allergies is scheduled for Ticket 10.
+            </p>
         </div>
     </div>
 </div>

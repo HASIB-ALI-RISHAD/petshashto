@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MedicalRecord;
 use App\Models\Pet;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Http\RedirectResponse;
@@ -16,15 +17,38 @@ class OwnerPetController extends Controller
     public function dashboard(): View
     {
         $user = Auth::user();
-        $pets = $user->pets()->latest()->get();
+        $pets = $user->pets()
+            ->with([
+                'medicalRecords.vet.vetProfile',
+                'medicalRecords.appointment',
+            ])
+            ->latest()
+            ->get();
         $archivedPets = $user->pets()->onlyTrashed()->latest('deleted_at')->get();
         $savedVets = $user->favoriteVets()->with(['user', 'acceptedSpecies'])->get();
+
+        $followUpReminders = $pets
+            ->map(fn (Pet $pet): ?array => $pet->activeFollowUpReminder())
+            ->filter()
+            ->values();
+
+        $activeCarePlans = MedicalRecord::query()
+            ->whereIn('pet_id', $pets->pluck('id'))
+            ->whereHas('carePlanTasks')
+            ->with(['pet', 'vet.vetProfile', 'carePlanTasks.checkoffs'])
+            ->orderByDesc('vet_signed_at')
+            ->orderByDesc('id')
+            ->get()
+            ->filter(fn (MedicalRecord $record): bool => $record->isCarePlanRunningToday())
+            ->values();
 
         return view('owner.dashboard', [
             'user' => $user,
             'pets' => $pets,
             'archivedPets' => $archivedPets,
             'savedVets' => $savedVets,
+            'followUpReminders' => $followUpReminders,
+            'activeCarePlans' => $activeCarePlans,
         ]);
     }
 
@@ -71,11 +95,17 @@ class OwnerPetController extends Controller
             ->with('success', "{$pet->name}'s Pet Passport has been created.");
     }
 
-    public function show(Pet $pet): View
+    public function show(Request $request, Pet $pet): View
     {
         abort_unless($pet->owner_id === Auth::id(), 403);
 
-        $preventiveRecords = $pet->preventiveRecords()->with('vet')->get();
+        $pet->load([
+            'preventiveRecords.vet',
+            'medicalRecords.vet.vetProfile',
+            'medicalRecords.appointment',
+        ]);
+
+        $preventiveRecords = $pet->preventiveRecords;
         $overdueRecords = $preventiveRecords
             ->filter(fn ($record): bool => $record->isOverdue())
             ->sortBy('next_due_date')
@@ -85,6 +115,9 @@ class OwnerPetController extends Controller
             ->sortBy('next_due_date')
             ->values();
 
+        $timelineFilter = Pet::normalizeTimelineFilter($request->query('timeline'));
+        $timelineEntries = $pet->unifiedMedicalTimeline($timelineFilter);
+
         return view('owner.pets.show', [
             'pet' => $pet,
             'speciesList' => PetshashtoTaxonomy::SPECIES,
@@ -93,6 +126,10 @@ class OwnerPetController extends Controller
             'preventiveRecords' => $preventiveRecords,
             'overdueRecords' => $overdueRecords,
             'dueSoonRecords' => $dueSoonRecords,
+            'timelineEntries' => $timelineEntries,
+            'timelineFilter' => $timelineFilter,
+            'weightPoints' => $pet->weightTrendPoints(),
+            'followUpReminder' => $pet->activeFollowUpReminder(),
         ]);
     }
 

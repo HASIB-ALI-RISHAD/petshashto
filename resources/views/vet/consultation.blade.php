@@ -86,46 +86,15 @@
             </div>
         </div>
 
-        <div class="ps-frame p-4 mb-3">
-            <h3 class="ps-serif fs-5 mb-2">Preventive Records ({{ $preventiveRecords->count() }})</h3>
-            @forelse($preventiveRecords as $prev)
-                <div class="small py-2 border-bottom" style="border-color:rgba(20,49,41,0.08) !important;">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <strong>{{ $prev->item_name }}</strong>
-                        <span class="ps-tag {{ $prev->countdownBadgeClass() }}">{{ $prev->countdownLabel() }}</span>
-                    </div>
-                    <div class="ps-muted">{{ $prev->care_type }} · {{ $prev->loggedByLabel() }}</div>
-                </div>
-            @empty
-                <div class="small ps-muted">No Preventive Records logged yet.</div>
-            @endforelse
-        </div>
+        <x-weight-trend-chart :points="$weightPoints" :compact="true" />
 
-        <div class="ps-frame p-4">
-            <h3 class="ps-serif fs-5 mb-2">Weight History &amp; Prior Consultations ({{ $priorConsultations->count() }})</h3>
-            @php
-                $weightEntries = $priorConsultations->filter(fn ($p): bool => $p->recorded_weight_kg !== null);
-            @endphp
-            @if($weightEntries->isNotEmpty())
-                <div class="small mb-2 d-flex flex-wrap gap-1">
-                    @foreach($weightEntries as $entry)
-                        <span class="ps-tag ps-tag-sand">{{ $entry->vet_signed_at?->format('M d') }}: {{ $entry->recorded_weight_kg }} kg</span>
-                    @endforeach
-                </div>
-            @endif
-            @forelse($priorConsultations as $prior)
-                <div class="small py-2 border-bottom" style="border-color:rgba(20,49,41,0.08) !important;">
-                    <strong>{{ $prior->vet_signed_at?->format('M d, Y') }}</strong> · {{ $prior->vet?->name }}
-                    @if($prior->recorded_weight_kg)
-                        <span class="ps-muted">({{ $prior->recorded_weight_kg }} kg)</span>
-                    @endif
-                    <div>{{ $prior->soap_assessment }}</div>
-                    <div class="ps-muted">{{ $prior->soap_plan }}</div>
-                </div>
-            @empty
-                <div class="small ps-muted">First Consultation for this Pet Passport.</div>
-            @endforelse
-        </div>
+        <x-unified-medical-timeline
+            :entries="$timelineEntries"
+            :filter="$timelineFilter"
+            :allow-preventive-actions="false"
+            :compact="true"
+            :current-appointment-id="$appointment->id"
+        />
     </div>
 
     {{-- Right Column: Clinical Authoring / 24h Amendment / Read-Only Locked View --}}

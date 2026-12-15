@@ -19,7 +19,10 @@ class HomeController extends Controller
         $mode = trim((string) $request->query('mode', ''));
         $service = trim((string) $request->query('service', ''));
         $keyword = trim((string) $request->query('q', ''));
-        $sort = trim((string) $request->query('sort', 'lowest_fee'));
+        $sort = trim((string) $request->query('sort', 'rating'));
+        if (! in_array($sort, PetshashtoTaxonomy::DIRECTORY_SORTS, true)) {
+            $sort = 'rating';
+        }
 
         $query = VetProfile::query()
             ->with(['user', 'acceptedSpecies', 'clinicServices'])
@@ -95,21 +98,60 @@ class HomeController extends Controller
             $todaySlots[$vet->id] = $remaining;
         }
 
-        if ($sort === 'newest') {
-            $vets = $vets->sortByDesc('id')->values();
-        } elseif ($sort === 'available_today') {
-            $vets = $vets->sort(function (VetProfile $a, VetProfile $b) use ($todaySlots, $mode): int {
-                $slotCompare = ($todaySlots[$b->id] ?? 0) <=> ($todaySlots[$a->id] ?? 0);
-                if ($slotCompare !== 0) {
-                    return $slotCompare;
+        $reviewStats = [];
+        if ($vets->isNotEmpty()) {
+            $reviewRows = Appointment::query()
+                ->whereIn('vet_id', $vets->pluck('user_id')->all())
+                ->where('status', 'completed')
+                ->whereNotNull('rating')
+                ->selectRaw('vet_id, AVG(rating) as avg_rating, COUNT(*) as review_count')
+                ->groupBy('vet_id')
+                ->get();
+
+            foreach ($reviewRows as $row) {
+                $reviewStats[(int) $row->vet_id] = [
+                    'avg_rating' => round((float) $row->avg_rating, 1),
+                    'review_count' => (int) $row->review_count,
+                ];
+            }
+        }
+
+        $vets = $vets->sort(function (VetProfile $a, VetProfile $b) use ($sort, $todaySlots, $reviewStats, $mode): int {
+            $statA = $reviewStats[(int) $a->user_id] ?? ['avg_rating' => 0.0, 'review_count' => 0];
+            $statB = $reviewStats[(int) $b->user_id] ?? ['avg_rating' => 0.0, 'review_count' => 0];
+            $feeMode = $mode !== '' ? $mode : null;
+            $feeCmp = $a->lowestOfferedFee($feeMode) <=> $b->lowestOfferedFee($feeMode);
+
+            if ($sort === 'lowest_fee') {
+                if ($feeCmp !== 0) {
+                    return $feeCmp;
                 }
 
-                return $a->lowestOfferedFee($mode !== '' ? $mode : null)
-                    <=> $b->lowestOfferedFee($mode !== '' ? $mode : null);
-            })->values();
-        } else {
-            $vets = $vets->sortBy(fn (VetProfile $vet): int => $vet->lowestOfferedFee($mode !== '' ? $mode : null))->values();
-        }
+                return ($statB['avg_rating'] <=> $statA['avg_rating'])
+                    ?: ($statB['review_count'] <=> $statA['review_count'])
+                    ?: ($a->id <=> $b->id);
+            }
+
+            if ($sort === 'most_reviewed') {
+                return ($statB['review_count'] <=> $statA['review_count'])
+                    ?: ($statB['avg_rating'] <=> $statA['avg_rating'])
+                    ?: $feeCmp
+                    ?: ($a->id <=> $b->id);
+            }
+
+            if ($sort === 'available_today') {
+                return (($todaySlots[$b->id] ?? 0) <=> ($todaySlots[$a->id] ?? 0))
+                    ?: ($statB['avg_rating'] <=> $statA['avg_rating'])
+                    ?: $feeCmp
+                    ?: ($a->id <=> $b->id);
+            }
+
+            // Default: 'rating' (Highest Rated: avg desc, review count desc, lowest fee asc)
+            return ($statB['avg_rating'] <=> $statA['avg_rating'])
+                ?: ($statB['review_count'] <=> $statA['review_count'])
+                ?: $feeCmp
+                ?: ($a->id <=> $b->id);
+        })->values();
 
         $thanaOptions = $district !== '' && isset(PetshashtoTaxonomy::DISTRICTS[$district])
             ? PetshashtoTaxonomy::DISTRICTS[$district]
@@ -122,6 +164,7 @@ class HomeController extends Controller
         return view('home', [
             'vets' => $vets,
             'todaySlots' => $todaySlots,
+            'reviewStats' => $reviewStats,
             'activeVetCount' => VetProfile::query()->discoverable()->count(),
             'favoriteVetIds' => $favoriteVetIds,
             'districts' => PetshashtoTaxonomy::DISTRICTS,
@@ -147,10 +190,22 @@ class HomeController extends Controller
             ? Auth::user()->favoriteVets()->where('vet_profiles.id', $vet->id)->exists()
             : false;
 
+        $reviews = $vet->verifiedReviewsQuery()
+            ->with(['owner', 'pet'])
+            ->orderByDesc('reviewed_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $reviewCount = $reviews->count();
+        $averageRating = $reviewCount > 0 ? round((float) $reviews->avg('rating'), 1) : null;
+
         return view('vets.show', [
             'vet' => $vet,
             'isSaved' => $isSaved,
             'todayAvailability' => $vet->availabilityForDate(now()),
+            'reviews' => $reviews,
+            'reviewCount' => $reviewCount,
+            'averageRating' => $averageRating,
         ]);
     }
 
