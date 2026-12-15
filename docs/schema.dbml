@@ -1,4 +1,4 @@
-// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (15 Domain Tables)
+// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (16 Domain Tables)
 // Paste directly into https://dbdiagram.io/d
 
 TableGroup accounts_and_pets {
@@ -26,6 +26,7 @@ TableGroup clinical_and_support {
   care_plan_tasks
   care_plan_checkoffs
   preventive_records
+  support_tickets
 }
 
 Table users {
@@ -297,6 +298,25 @@ Table care_plan_checkoffs {
   }
 }
 
+Table support_tickets {
+  id bigint [primary key, increment]
+  ticket_code varchar(30) [not null, unique]
+  user_id bigint [not null]
+  appointment_id bigint
+  category varchar(60) [not null]
+  subject varchar(150) [not null]
+  message text [not null]
+  admin_resolution_note text
+  status varchar(20) [not null, default: 'open', note: 'open | in_progress | resolved']
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (status, created_at)
+    (user_id, created_at)
+  }
+}
+
 Ref: pets.owner_id > users.id [delete: restrict]
 Ref: vet_profiles.user_id - users.id [delete: restrict]
 Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
@@ -320,3 +340,5 @@ Ref: care_plan_tasks.medical_record_id > medical_records.id [delete: cascade]
 Ref: care_plan_checkoffs.care_plan_task_id > care_plan_tasks.id [delete: cascade]
 Ref: preventive_records.pet_id > pets.id [delete: cascade]
 Ref: preventive_records.vet_id > users.id [delete: set null]
+Ref: support_tickets.user_id > users.id [delete: restrict]
+Ref: support_tickets.appointment_id > appointments.id [delete: set null]

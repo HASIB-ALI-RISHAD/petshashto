@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminPromoCodeController;
+use App\Http\Controllers\AdminTicketController;
+use App\Http\Controllers\AdminVetController;
 use App\Http\Controllers\AppointmentBookingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\OwnerFavoriteController;
 use App\Http\Controllers\OwnerPetController;
 use App\Http\Controllers\OwnerPreventiveRecordController;
 use App\Http\Controllers\PrescriptionController;
+use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\VetConsultationController;
 use App\Http\Controllers\VetListingController;
 use App\Http\Controllers\VetProfileController;
@@ -58,11 +61,8 @@ Route::middleware(['auth', 'role:owner'])
         Route::get('/care-plans', [OwnerCarePlanController::class, 'index'])->name('care-plans.index');
         Route::post('/care-tasks/{task}/checkoff', [OwnerCarePlanController::class, 'toggleCheckoff'])->name('care-tasks.checkoff');
 
-        Route::get('/tickets', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Pet Parent Portal',
-            'pageTitle' => 'Support Desk',
-            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Submit booking disputes, refund inquiries, and clinic tickets directly to Admin.',
-        ]))->name('tickets.index');
+        Route::get('/tickets', [SupportTicketController::class, 'index'])->name('tickets.index');
+        Route::post('/tickets', [SupportTicketController::class, 'store'])->name('tickets.store');
     });
 
 // Shared Authenticated Documents (strict ownership authorization in controllers)
@@ -91,11 +91,8 @@ Route::middleware(['auth', 'role:vet'])
         Route::get('/listing', [VetListingController::class, 'show'])->name('listing');
         Route::post('/listing/renew', [VetListingController::class, 'renew'])->name('listing.renew');
 
-        Route::get('/tickets', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Veterinarian Portal',
-            'pageTitle' => 'Support Desk',
-            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Submit clinic or booking support tickets directly to Admin.',
-        ]))->name('tickets.index');
+        Route::get('/tickets', [SupportTicketController::class, 'index'])->name('tickets.index');
+        Route::post('/tickets', [SupportTicketController::class, 'store'])->name('tickets.store');
     });
 
 // Admin Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
@@ -105,20 +102,16 @@ Route::middleware(['auth', 'role:admin'])
     ->group(function (): void {
         Route::get('/dashboard', [AdminDashboardController::class, 'dashboard'])->name('dashboard');
 
-        Route::get('/vets', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Admin Portal',
-            'pageTitle' => 'Veterinarians & Listing Moderation',
-            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Active / Suspended visibility toggle and +30 Days Manual Listing Grant.',
-        ]))->name('vets.index');
+        Route::get('/vets', [AdminVetController::class, 'index'])->name('vets.index');
+        Route::post('/vets/{vet}/toggle-suspend', [AdminVetController::class, 'toggleSuspend'])->name('vets.toggle-suspend');
+        Route::post('/vets/{vet}/grant-listing', [AdminVetController::class, 'grantListing'])->name('vets.grant-listing');
 
         Route::get('/promos', [AdminPromoCodeController::class, 'index'])->name('promos.index');
         Route::post('/promos', [AdminPromoCodeController::class, 'store'])->name('promos.store');
         Route::post('/promos/{promo}/toggle', [AdminPromoCodeController::class, 'toggle'])->name('promos.toggle');
         Route::delete('/promos/{promo}', [AdminPromoCodeController::class, 'destroy'])->name('promos.destroy');
 
-        Route::get('/tickets', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Admin Portal',
-            'pageTitle' => 'Dispute Desk & Direct Intervention',
-            'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Support Ticket resolution with Reassign Vet, Force-Reschedule, and Cancel & Refund Deposit.',
-        ]))->name('tickets.index');
+        Route::get('/tickets', [AdminTicketController::class, 'index'])->name('tickets.index');
+        Route::post('/tickets/{ticket}/resolve', [AdminTicketController::class, 'resolve'])->name('tickets.resolve');
+        Route::post('/appointments/{appointment}/intervene', [AdminTicketController::class, 'intervene'])->name('appointments.intervene');
     });

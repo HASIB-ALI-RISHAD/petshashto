@@ -88,6 +88,11 @@ class User extends Authenticatable
         return $this->hasMany(MedicalRecord::class, 'vet_id');
     }
 
+    public function supportTickets(): HasMany
+    {
+        return $this->hasMany(SupportTicket::class, 'user_id');
+    }
+
     public function dashboardRoute(): string
     {
         return match ($this->role) {

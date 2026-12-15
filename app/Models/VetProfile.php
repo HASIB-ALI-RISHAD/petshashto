@@ -109,26 +109,69 @@ class VetProfile extends Model
      */
     public function renewListingPlan(string $paymentMethod): VetListingPayment
     {
-        $payment = DB::transaction(function () use ($paymentMethod): VetListingPayment {
+        return $this->extendListingCycle(
+            entryType: 'renewal',
+            amountBdt: PetshashtoTaxonomy::LISTING_PLAN_MONTHLY_FEE_BDT,
+            paymentMethod: $paymentMethod,
+            grantedByAdminId: null,
+            note: '30-day Listing Plan renewal via simulated '.$paymentMethod.' checkout.',
+            listingPlanType: 'paid',
+        );
+    }
+
+    /**
+     * Grant a complimentary +30-day Listing Plan extension by Admin logged at ৳0 (never counted as revenue).
+     */
+    public function grantListingPlanByAdmin(int $adminUserId, ?string $note = null): VetListingPayment
+    {
+        $cleanNote = trim((string) ($note ?? ''));
+
+        return $this->extendListingCycle(
+            entryType: 'admin_grant',
+            amountBdt: 0,
+            paymentMethod: 'Admin Grant',
+            grantedByAdminId: $adminUserId,
+            note: $cleanNote !== '' ? $cleanNote : 'Complimentary +30 days Listing Plan grant by Admin.',
+            listingPlanType: null,
+        );
+    }
+
+    private function extendListingCycle(
+        string $entryType,
+        int $amountBdt,
+        string $paymentMethod,
+        ?int $grantedByAdminId,
+        string $note,
+        ?string $listingPlanType,
+    ): VetListingPayment {
+        $payment = DB::transaction(function () use (
+            $entryType,
+            $amountBdt,
+            $paymentMethod,
+            $grantedByAdminId,
+            $note,
+            $listingPlanType,
+        ): VetListingPayment {
             $locked = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
             $now = now();
             $window = $locked->nextListingCycleWindow($now);
 
-            $locked->update([
-                'listing_plan_type' => 'paid',
-                'listing_expires_at' => $window['ends_at'],
-            ]);
+            $updates = ['listing_expires_at' => $window['ends_at']];
+            if ($listingPlanType !== null) {
+                $updates['listing_plan_type'] = $listingPlanType;
+            }
+            $locked->update($updates);
 
             return VetListingPayment::create([
                 'vet_profile_id' => $locked->id,
-                'entry_type' => 'renewal',
-                'amount_bdt' => PetshashtoTaxonomy::LISTING_PLAN_MONTHLY_FEE_BDT,
+                'entry_type' => $entryType,
+                'amount_bdt' => $amountBdt,
                 'days_added' => PetshashtoTaxonomy::LISTING_PLAN_CYCLE_DAYS,
                 'payment_method' => $paymentMethod,
                 'period_starts_at' => $window['starts_at'],
                 'period_ends_at' => $window['ends_at'],
-                'granted_by_admin_id' => null,
-                'note' => '30-day Listing Plan renewal via simulated '.$paymentMethod.' checkout.',
+                'granted_by_admin_id' => $grantedByAdminId,
+                'note' => $note,
                 'created_at' => $now,
             ]);
         });

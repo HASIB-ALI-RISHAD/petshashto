@@ -10,6 +10,7 @@ use App\Models\Pet;
 use App\Models\PreventiveRecord;
 use App\Models\PromoCode;
 use App\Models\PromoCodeRedemption;
+use App\Models\SupportTicket;
 use App\Models\User;
 use App\Models\VetListingPayment;
 use App\Models\VetProfile;
@@ -877,6 +878,29 @@ class DatabaseSeeder extends Seeder
             'payment_method' => 'bKash',
             'payment_status' => 'refunded',
             'refunded_at' => now()->subDays(15),
+        ]);
+
+        // 11. Open Support Tickets (Pet Parent Booking Dispute + Veterinarian Listing Plan Inquiry)
+        SupportTicket::create([
+            'ticket_code' => 'TKT-1042A',
+            'user_id' => $tanvir->id,
+            'appointment_id' => $rexTeleAppt->id,
+            'category' => 'Booking / No-Show Dispute',
+            'subject' => 'Request to reassign or move Rex Tele-Vet slot by one window',
+            'message' => 'Office schedule shifted for tomorrow evening. Please reassign Rex Tele-Vet Appointment PS-REX03 or force-reschedule to another open window.',
+            'admin_resolution_note' => null,
+            'status' => 'open',
+        ]);
+
+        SupportTicket::create([
+            'ticket_code' => 'TKT-2088B',
+            'user_id' => $nusratProfile->user_id,
+            'appointment_id' => null,
+            'category' => 'Clinic / Profile Issue',
+            'subject' => 'Khulshi Clinic Listing Plan renewal grace request',
+            'message' => 'My Khulshi Vet Diagnostic Clinic Listing Plan expired 5 days ago during diagnostics equipment upgrade. Requesting temporary reactivation or +30 day extension.',
+            'admin_resolution_note' => null,
+            'status' => 'open',
         ]);
     }
 }

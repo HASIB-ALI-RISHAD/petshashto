@@ -6,6 +6,7 @@ use App\Support\PetshashtoTaxonomy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
@@ -80,6 +81,11 @@ class Appointment extends Model
     public function medicalRecord(): HasOne
     {
         return $this->hasOne(MedicalRecord::class, 'appointment_id');
+    }
+
+    public function supportTickets(): HasMany
+    {
+        return $this->hasMany(SupportTicket::class, 'appointment_id');
     }
 
     public function consultModeLabel(): string

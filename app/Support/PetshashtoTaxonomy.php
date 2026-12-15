@@ -175,6 +175,26 @@ class PetshashtoTaxonomy
         'fallback',
     ];
 
+    public const SUPPORT_TICKET_CATEGORIES = [
+        'Booking / No-Show Dispute',
+        'Deposit / Refund Issue',
+        'Clinic / Profile Issue',
+        'Bug Report',
+        'Feature Request',
+    ];
+
+    public const SUPPORT_TICKET_STATUSES = [
+        'open',
+        'in_progress',
+        'resolved',
+    ];
+
+    public const ADMIN_INTERVENTION_ACTIONS = [
+        'reassign_vet',
+        'force_reschedule',
+        'cancel_refund',
+    ];
+
     public static function speciesBadgeIcon(string $species): string
     {
         return match ($species) {
