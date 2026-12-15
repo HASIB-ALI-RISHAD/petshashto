@@ -8,6 +8,7 @@ use App\Models\Pet;
 use App\Models\PromoCode;
 use App\Models\PromoCodeRedemption;
 use App\Models\VetProfile;
+use App\Services\GeminiVetService;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -157,7 +158,7 @@ class AppointmentBookingController extends Controller
         ]);
     }
 
-    public function store(Request $request, VetProfile $vet): RedirectResponse
+    public function store(Request $request, VetProfile $vet, GeminiVetService $gemini): RedirectResponse
     {
         $validated = $request->validate([
             'pet_id' => ['required', 'integer'],
@@ -192,7 +193,16 @@ class AppointmentBookingController extends Controller
             ]);
         }
 
-        $invoice = DB::transaction(function () use ($vet, $pet, $validated, $appointmentDate): Invoice {
+        // Reuse any matching Pre-Visit Symptom Triage preview before opening row locks; otherwise triage once automatically.
+        $triageFingerprint = $gemini->triageFingerprint($pet->id, $validated['visit_reason'], $validated['symptoms']);
+        $triageSessionKey = "ai_triage_preview.{$triageFingerprint}";
+        $triagePayload = $request->session()->get($triageSessionKey);
+        if (! is_array($triagePayload) || ! isset($triagePayload['urgency_level'])) {
+            $triagePayload = $gemini->triageSymptoms($pet, $validated['visit_reason'], $validated['symptoms']);
+            $request->session()->put($triageSessionKey, $triagePayload);
+        }
+
+        $invoice = DB::transaction(function () use ($vet, $pet, $validated, $appointmentDate, $triagePayload): Invoice {
             $lockedVet = VetProfile::query()
                 ->with(['user', 'acceptedSpecies'])
                 ->whereKey($vet->id)
@@ -297,8 +307,8 @@ class AppointmentBookingController extends Controller
                 'appointment_date' => $appointmentDate->toDateString(),
                 'time_window' => $validated['time_window'],
                 'symptoms' => trim($validated['symptoms']),
-                'triage_level' => 'ROUTINE',
-                'ai_triage_json' => null,
+                'triage_level' => (string) ($triagePayload['urgency_level'] ?? 'ROUTINE'),
+                'ai_triage_json' => $triagePayload,
                 'online_meeting_link' => $onlineMeetingLink,
                 'status' => 'confirmed',
             ]);
@@ -328,6 +338,8 @@ class AppointmentBookingController extends Controller
                 'refunded_at' => null,
             ]);
         });
+
+        $request->session()->forget($triageSessionKey);
 
         return redirect()
             ->route('invoices.show', $invoice)

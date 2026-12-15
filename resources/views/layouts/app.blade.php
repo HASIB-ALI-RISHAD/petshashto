@@ -211,6 +211,12 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
+    window.petshashtoEscapeHtml = function (val) {
+        const div = document.createElement('div');
+        div.textContent = String(val ?? '');
+        return div.innerHTML;
+    };
+
     document.addEventListener('click', async function (event) {
         const btn = event.target.closest('.js-fav-toggle');
         if (!btn || btn.disabled) return;

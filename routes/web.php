@@ -6,6 +6,7 @@ use App\Http\Controllers\AppointmentBookingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\OwnerAiController;
 use App\Http\Controllers\OwnerCarePlanController;
 use App\Http\Controllers\OwnerFavoriteController;
 use App\Http\Controllers\OwnerPetController;
@@ -46,6 +47,8 @@ Route::middleware(['auth', 'role:owner'])
         Route::delete('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'destroy'])->name('preventive-records.destroy');
         Route::post('/favorites/{vet}/toggle', [OwnerFavoriteController::class, 'toggle'])->name('favorites.toggle');
         Route::post('/promo/validate', [AppointmentBookingController::class, 'validatePromo'])->name('promo.validate');
+        Route::post('/ai/triage', [OwnerAiController::class, 'triage'])->name('ai.triage');
+        Route::post('/pets/{pet}/ai-advisor', [OwnerAiController::class, 'safetyAdvisor'])->name('pets.ai-advisor');
 
         Route::get('/book/{vet}', [AppointmentBookingController::class, 'create'])->name('book');
         Route::post('/book/{vet}', [AppointmentBookingController::class, 'store'])->name('book.store');
@@ -80,6 +83,7 @@ Route::middleware(['auth', 'role:vet'])
         Route::post('/appointments/{appointment}/cancel', [VetConsultationController::class, 'cancel'])->name('appointments.cancel');
         Route::post('/appointments/{appointment}/no-show', [VetConsultationController::class, 'markNoShow'])->name('appointments.no-show');
         Route::post('/appointments/{appointment}/complete', [VetConsultationController::class, 'complete'])->name('appointments.complete');
+        Route::post('/appointments/{appointment}/ai-soap', [VetConsultationController::class, 'draftAiSoap'])->name('appointments.ai-soap');
         Route::put('/prescriptions/{record}', [VetConsultationController::class, 'amend'])->name('prescriptions.amend');
         Route::get('/settings', [VetProfileController::class, 'editSettings'])->name('settings');
         Route::put('/settings', [VetProfileController::class, 'updateSettings'])->name('settings.update');

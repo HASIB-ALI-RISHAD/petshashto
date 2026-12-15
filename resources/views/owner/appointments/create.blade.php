@@ -145,7 +145,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-5">
                             <label class="form-label small fw-semibold">Visit Reason</label>
-                            <select name="visit_reason" class="form-select" required>
+                            <select name="visit_reason" id="booking-visit-reason" class="form-select" required>
                                 @foreach($visitReasons as $reason)
                                     <option value="{{ $reason }}" @selected(old('visit_reason', $defaultReason) === $reason)>{{ $reason }}</option>
                                 @endforeach
@@ -153,8 +153,22 @@
                         </div>
                         <div class="col-md-7">
                             <label class="form-label small fw-semibold">Symptoms &amp; Clinical Notes</label>
-                            <textarea name="symptoms" rows="2" class="form-control" placeholder="Describe appetite, fever, vomiting, duration, or routine checkup goals..." required>{{ old('symptoms') }}</textarea>
+                            <textarea name="symptoms" id="booking-symptoms" rows="2" class="form-control" placeholder="Describe appetite, fever, vomiting, duration, or routine checkup goals..." required>{{ old('symptoms') }}</textarea>
                         </div>
+                    </div>
+
+                    {{-- Optional Pre-Visit Symptom Triage Preview (Workflow 1) --}}
+                    <div class="p-3 rounded-3 mb-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.14);">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="small fw-semibold">Pre-Visit Symptom Triage (Optional Preview · English or Banglish)</div>
+                                <div class="small ps-muted">Check urgency before paying, or skip and triage runs automatically once on submit.</div>
+                            </div>
+                            <button type="button" id="preview-triage-btn" data-triage-url="{{ route('owner.ai.triage') }}" class="btn btn-sm ps-btn-outline">
+                                <i class="bi bi-activity me-1"></i>Preview Symptom Triage
+                            </button>
+                        </div>
+                        <div id="triage-preview-box" class="mt-3 d-none"></div>
                     </div>
 
                     {{-- 5. Promo Code (Optional Deposit Discount) & Payment Method --}}
@@ -499,6 +513,83 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     if (promoInput && promoInput.value.trim() !== '') {
         applyPromoCode();
+    }
+
+    const previewTriageBtn = document.getElementById('preview-triage-btn');
+    const triageBox = document.getElementById('triage-preview-box');
+    const reasonSelect = document.getElementById('booking-visit-reason');
+    const symptomsInput = document.getElementById('booking-symptoms');
+    const escapeHtml = window.petshashtoEscapeHtml;
+
+    if (previewTriageBtn && triageBox) {
+        previewTriageBtn.addEventListener('click', async function () {
+            const symptoms = symptomsInput ? symptomsInput.value.trim() : '';
+            if (symptoms.length < 3) {
+                triageBox.classList.remove('d-none');
+                triageBox.innerHTML = '<div class="small fw-semibold" style="color:var(--ps-crimson);">Please enter at least 3 characters describing symptoms before previewing triage.</div>';
+                return;
+            }
+
+            previewTriageBtn.disabled = true;
+            try {
+                const response = await fetch(previewTriageBtn.dataset.triageUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({
+                        pet_id: petSelect ? petSelect.value : '',
+                        visit_reason: reasonSelect ? reasonSelect.value : '',
+                        symptoms: symptoms,
+                    }),
+                });
+                const payload = await response.json();
+                triageBox.classList.remove('d-none');
+
+                if (!response.ok) {
+                    triageBox.innerHTML = '<div class="small fw-semibold" style="color:var(--ps-crimson);">' + escapeHtml(payload.message || 'Could not evaluate symptoms.') + '</div>';
+                    return;
+                }
+
+                const badgeClass = payload.urgency_level === 'CRITICAL'
+                    ? 'ps-tag-crimson'
+                    : (payload.urgency_level === 'URGENT' ? 'ps-tag-ochre' : 'ps-tag-pine');
+
+                const stepsHtml = (payload.first_aid_steps || []).map(s => '<li>' + escapeHtml(s) + '</li>').join('');
+                const warningsHtml = (payload.never_do_warnings || []).map(w => '<li>' + escapeHtml(w) + '</li>').join('');
+
+                triageBox.innerHTML = `
+                    <div class="p-3 rounded-3" style="background:var(--ps-surface);border:1px solid rgba(20,49,41,0.14);">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="ps-tag ${badgeClass}">Triage Level: ${escapeHtml(payload.urgency_level)}</span>
+                                <span class="ps-tag ps-tag-sand">Recommended: ${escapeHtml(payload.recommended_mode_label || payload.recommended_mode)}</span>
+                            </div>
+                            <span class="ps-tag ps-tag-pine">${escapeHtml(payload.source_label)}</span>
+                        </div>
+                        <div class="small fw-semibold mb-2">${escapeHtml(payload.headline)}</div>
+                        <div class="row g-2 small">
+                            <div class="col-md-6">
+                                <div class="fw-semibold" style="color:var(--ps-pine);">Immediate First-Aid Steps</div>
+                                <ul class="mb-0 ps-3 ps-muted">${stepsHtml}</ul>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="fw-semibold" style="color:var(--ps-crimson);">Bangladesh "Never Do" Warnings</div>
+                                <ul class="mb-0 ps-3" style="color:var(--ps-crimson);">${warningsHtml}</ul>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } catch (_err) {
+                triageBox.classList.remove('d-none');
+                triageBox.innerHTML = '<div class="small fw-semibold" style="color:var(--ps-crimson);">Unable to reach triage endpoint right now.</div>';
+            } finally {
+                previewTriageBtn.disabled = false;
+            }
+        });
     }
 });
 </script>

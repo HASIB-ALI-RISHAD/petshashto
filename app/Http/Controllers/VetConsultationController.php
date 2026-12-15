@@ -6,7 +6,9 @@ use App\Models\Appointment;
 use App\Models\MedicalRecord;
 use App\Models\PreventiveRecord;
 use App\Models\VetProfile;
+use App\Services\GeminiVetService;
 use App\Support\PetshashtoTaxonomy;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -295,6 +297,7 @@ class VetConsultationController extends Controller
             abort_unless($lockedRecord->isAmendable(), 403, 'The 24-hour post-sign amendment window for this Digital Prescription has closed.');
 
             $lockedRecord->update(array_merge($this->clinicalAttributes($payload), [
+                'ai_source' => $payload['ai_source'] ?? $lockedRecord->ai_source,
                 'amended_at' => now(),
             ]));
 
@@ -312,6 +315,42 @@ class VetConsultationController extends Controller
         return redirect()
             ->route('prescriptions.show', $record)
             ->with('success', 'Digital Prescription amended within the 24-hour window.');
+    }
+
+    public function draftAiSoap(Request $request, Appointment $appointment, GeminiVetService $gemini): JsonResponse
+    {
+        $this->authorizeVetAppointment($appointment);
+
+        $appointment->loadMissing(['pet', 'medicalRecord']);
+
+        if (in_array($appointment->status, ['cancelled', 'no_show'], true)) {
+            return response()->json([
+                'message' => 'AI Clinical Copilot cannot draft for cancelled or no-show Appointments.',
+            ], 422);
+        }
+
+        if ($appointment->medicalRecord !== null && ! $appointment->medicalRecord->isAmendable()) {
+            return response()->json([
+                'message' => 'This Digital Prescription is locked after the 24-hour amendment window.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'shorthand_notes' => ['nullable', 'string', 'max:2000'],
+            'recorded_weight_kg' => ['nullable', 'numeric', 'min:0.05', 'max:150'],
+            'temperature_c' => ['nullable', 'numeric', 'min:30', 'max:45'],
+            'regenerate' => ['nullable', 'boolean'],
+        ]);
+
+        $draft = $gemini->draftConsultationCopilot(
+            $appointment,
+            $validated['shorthand_notes'] ?? null,
+            isset($validated['recorded_weight_kg']) && $validated['recorded_weight_kg'] !== '' ? (float) $validated['recorded_weight_kg'] : null,
+            isset($validated['temperature_c']) && $validated['temperature_c'] !== '' ? (float) $validated['temperature_c'] : null,
+            $request->boolean('regenerate')
+        );
+
+        return response()->json($draft);
     }
 
     /**
@@ -368,7 +407,7 @@ class VetConsultationController extends Controller
             'tasks.*.time_of_day' => ['nullable', 'string', Rule::in(PetshashtoTaxonomy::CARE_TASK_TIMES)],
             'tasks.*.task_text' => ['nullable', 'string', 'max:255'],
             'follow_up_date' => ['nullable', 'date_format:Y-m-d'],
-            'ai_source' => ['nullable', 'string', Rule::in(['gemini', 'fallback'])],
+            'ai_source' => ['nullable', 'string', Rule::in(PetshashtoTaxonomy::AI_SOURCES)],
         ];
 
         if ($allowPreventiveLog) {

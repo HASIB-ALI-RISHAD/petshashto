@@ -150,6 +150,31 @@ class PetshashtoTaxonomy
         'available_today',
     ];
 
+    public const TRIAGE_LEVELS = [
+        'CRITICAL',
+        'URGENT',
+        'ROUTINE',
+    ];
+
+    public const AI_ADVISOR_TOPICS = [
+        'food_plant_medicine',
+        'vaccine_schedule',
+    ];
+
+    public const AI_ADVISOR_VERDICTS = [
+        'TOXIC / DANGER',
+        'CAUTION',
+        'SAFE',
+        'ESSENTIAL VACCINE',
+    ];
+
+    public const AI_ADVISOR_CACHE_DAYS = 30;
+
+    public const AI_SOURCES = [
+        'gemini',
+        'fallback',
+    ];
+
     public static function speciesBadgeIcon(string $species): string
     {
         return match ($species) {

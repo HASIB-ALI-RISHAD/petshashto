@@ -43,6 +43,11 @@
                 @else
                     <span class="ps-tag ps-tag-pine mt-1">Verified Consultation</span>
                 @endif
+                @if($record->ai_source)
+                    <div class="no-print mt-1">
+                        <span class="ps-tag ps-tag-sand">{{ $record->ai_source === 'gemini' ? 'Gemini AI Copilot' : 'Clinical Fallback Engine Copilot' }}</span>
+                    </div>
+                @endif
             </div>
         </div>
 

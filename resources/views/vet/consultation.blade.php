@@ -84,6 +84,22 @@
                 </div>
                 <div class="mt-2"><strong>Intake Symptoms:</strong> {{ $appointment->symptoms }}</div>
             </div>
+
+            @if(is_array($appointment->ai_triage_json) && isset($appointment->ai_triage_json['headline']))
+                @php $triageData = $appointment->ai_triage_json; @endphp
+                <div class="mt-3 pt-3 border-top small" style="border-color:rgba(20,49,41,0.1) !important;">
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                        <strong style="color:var(--ps-pine);">Pre-Visit Triage Summary</strong>
+                        <span class="ps-tag ps-tag-sand">{{ $triageData['source_label'] ?? 'Clinical Fallback Engine' }}</span>
+                    </div>
+                    <div class="ps-muted mb-1">{{ $triageData['headline'] }}</div>
+                    @if(! empty($triageData['never_do_warnings']))
+                        <div style="color:var(--ps-crimson);">
+                            <strong>Household Warnings:</strong> {{ implode(' ', array_slice($triageData['never_do_warnings'], 0, 2)) }}
+                        </div>
+                    @endif
+                </div>
+            @endif
         </div>
 
         <x-weight-trend-chart :points="$weightPoints" :compact="true" />
@@ -132,6 +148,38 @@
                     @if($isAmendMode)
                         @method('PUT')
                     @endif
+                    <input type="hidden" name="ai_source" id="ai-source-input" value="{{ old('ai_source', $record?->ai_source) }}">
+
+                    {{-- Workflow 3: Optional Non-Destructive AI Clinical Copilot --}}
+                    <div class="p-3 rounded-3 mb-4" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.14);">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="small fw-semibold">Optional AI Clinical Copilot (SOAP, Drug Safety, Rx &amp; Care Plan)</div>
+                                <div class="small ps-muted">Manual authoring works standalone. When used, existing clinician notes are never overwritten without confirmation.</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span id="ai-copilot-source-badge" class="ps-tag ps-tag-sand {{ old('ai_source', $record?->ai_source) ? '' : 'd-none' }}">
+                                    {{ old('ai_source', $record?->ai_source) === 'gemini' ? 'Gemini AI' : (old('ai_source', $record?->ai_source) === 'fallback' ? 'Clinical Fallback Engine' : '') }}
+                                </span>
+                                <button type="button" id="draft-ai-btn" data-ai-soap-url="{{ route('vet.appointments.ai-soap', $appointment) }}" class="btn btn-sm ps-btn-outline">
+                                    <i class="bi bi-stars me-1"></i>Draft with AI
+                                </button>
+                                <button type="button" id="regenerate-ai-btn" class="btn btn-sm ps-btn-outline d-none">
+                                    Regenerate
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="ai-merge-prompt" class="mt-3 p-3 rounded-3 d-none" style="background:var(--ps-ochre-tint);border:1px solid rgba(201,123,36,0.3);">
+                            <div class="small fw-semibold mb-2">Existing clinical notes or Rx/Care Plan rows detected. Choose how to apply the AI draft:</div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" id="ai-merge-replace-btn" class="btn btn-sm ps-btn-pine">Replace existing draft</button>
+                                <button type="button" id="ai-merge-append-btn" class="btn btn-sm ps-btn-outline">Fill empty fields &amp; append AI rows</button>
+                                <button type="button" id="ai-merge-dismiss-btn" class="btn btn-sm btn-outline-secondary">Dismiss</button>
+                            </div>
+                        </div>
+                        <div id="ai-copilot-status" class="small mt-2 d-none"></div>
+                    </div>
 
                     {{-- Vitals & Shorthand --}}
                     <div class="row g-3 mb-3">
@@ -343,6 +391,187 @@ document.addEventListener('DOMContentLoaded', function () {
             if (diffDays >= 1 && diffDays <= 14) {
                 careDaysInput.value = String(diffDays);
             }
+        });
+    }
+
+    const draftAiBtn = document.getElementById('draft-ai-btn');
+    const regenerateAiBtn = document.getElementById('regenerate-ai-btn');
+    const mergePrompt = document.getElementById('ai-merge-prompt');
+    const mergeReplaceBtn = document.getElementById('ai-merge-replace-btn');
+    const mergeAppendBtn = document.getElementById('ai-merge-append-btn');
+    const mergeDismissBtn = document.getElementById('ai-merge-dismiss-btn');
+    const aiStatus = document.getElementById('ai-copilot-status');
+    const aiSourceInput = document.getElementById('ai-source-input');
+    const aiSourceBadge = document.getElementById('ai-copilot-source-badge');
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    const weightInput = document.querySelector('input[name="recorded_weight_kg"]');
+    const tempInput = document.querySelector('input[name="temperature_c"]');
+    const shorthandInput = document.querySelector('textarea[name="shorthand_notes"]');
+    const soapS = document.querySelector('textarea[name="soap_subjective"]');
+    const soapO = document.querySelector('textarea[name="soap_objective"]');
+    const soapA = document.querySelector('textarea[name="soap_assessment"]');
+    const soapP = document.querySelector('textarea[name="soap_plan"]');
+    const safetyInput = document.querySelector('input[name="safety_warnings"]');
+    const dietInput = document.querySelector('input[name="care_plan_diet"]');
+    const initialSubjective = soapS ? soapS.value.trim() : '';
+
+    let pendingAiDraft = null;
+
+    function hasManualDraftContent() {
+        const textModified = [soapO, soapA, soapP, safetyInput, dietInput].some(el => el && el.value.trim() !== '')
+            || (soapS && soapS.value.trim() !== initialSubjective);
+        const rxModified = rxContainer ? Array.from(rxContainer.querySelectorAll('.js-rx-row input')).some(i => i.value.trim() !== '') : false;
+        const tasksModified = tasksContainer ? Array.from(tasksContainer.querySelectorAll('.js-task-row input[name$="[task_text]"]')).some(i => i.value.trim() !== '') : false;
+        const flagsModified = flagsContainer ? Array.from(flagsContainer.querySelectorAll('.js-flag-row input')).some(i => i.value.trim() !== '') : false;
+
+        return textModified || rxModified || tasksModified || flagsModified;
+    }
+
+    function appendRxDataRow(item) {
+        appendFromTemplate(rxContainer, rxTemplate, rxIndex++);
+        const row = rxContainer?.lastElementChild;
+        if (!row) return;
+        const map = { medicine: item.medicine, dosage: item.dosage, frequency: item.frequency, duration: item.duration, notes: item.notes };
+        Object.entries(map).forEach(([key, val]) => {
+            const input = row.querySelector(`input[name$="[${key}]"]`);
+            if (input) input.value = val || '';
+        });
+    }
+
+    function appendTaskDataRow(task) {
+        appendFromTemplate(tasksContainer, taskTemplate, taskIndex++);
+        const row = tasksContainer?.lastElementChild;
+        if (!row) return;
+        const select = row.querySelector('select[name$="[time_of_day]"]');
+        const input = row.querySelector('input[name$="[task_text]"]');
+        if (select && task.time_of_day) select.value = task.time_of_day;
+        if (input) input.value = task.task_text || '';
+    }
+
+    function appendFlagDataRow(text) {
+        appendFromTemplate(flagsContainer, flagTemplate, null);
+        const row = flagsContainer?.lastElementChild;
+        const input = row?.querySelector('input[name="care_plan_red_flags[]"]');
+        if (input) input.value = text || '';
+    }
+
+    function applyAiDraft(draft, mode) {
+        if (!draft) return;
+
+        const fields = [
+            [soapS, draft.soap_subjective, soapS && (soapS.value.trim() === '' || soapS.value.trim() === initialSubjective)],
+            [soapO, draft.soap_objective, soapO && soapO.value.trim() === ''],
+            [soapA, draft.soap_assessment, soapA && soapA.value.trim() === ''],
+            [soapP, draft.soap_plan, soapP && soapP.value.trim() === ''],
+            [safetyInput, draft.safety_warnings, safetyInput && safetyInput.value.trim() === ''],
+            [dietInput, draft.diet_and_hydration, dietInput && dietInput.value.trim() === ''],
+        ];
+
+        fields.forEach(([el, val, isBlank]) => {
+            if (!el || !val) return;
+            if (mode === 'replace' || isBlank) {
+                el.value = val;
+            }
+        });
+
+        if (careDaysInput && draft.care_plan_days && (mode === 'replace' || !hasManualDraftContent())) {
+            careDaysInput.value = String(draft.care_plan_days);
+        }
+
+        if (mode === 'replace') {
+            if (rxContainer) rxContainer.innerHTML = '';
+            if (tasksContainer) tasksContainer.innerHTML = '';
+            if (flagsContainer) flagsContainer.innerHTML = '';
+        } else {
+            // Strip blank starter rows before appending AI rows
+            tasksContainer?.querySelectorAll('.js-task-row').forEach(row => {
+                const txt = row.querySelector('input[name$="[task_text]"]');
+                if (txt && txt.value.trim() === '') row.remove();
+            });
+            flagsContainer?.querySelectorAll('.js-flag-row').forEach(row => {
+                const txt = row.querySelector('input');
+                if (txt && txt.value.trim() === '') row.remove();
+            });
+        }
+
+        (draft.rx_items || []).forEach(appendRxDataRow);
+        (draft.care_plan_tasks || []).forEach(appendTaskDataRow);
+        (draft.red_flags || []).forEach(appendFlagDataRow);
+
+        if (aiSourceInput && draft.source) aiSourceInput.value = draft.source;
+        if (aiSourceBadge && draft.source_label) {
+            aiSourceBadge.textContent = draft.source_label;
+            aiSourceBadge.classList.remove('d-none');
+        }
+        if (mergePrompt) mergePrompt.classList.add('d-none');
+        if (aiStatus) {
+            aiStatus.classList.remove('d-none');
+            aiStatus.style.color = 'var(--ps-pine)';
+            aiStatus.textContent = `AI draft applied (${draft.source_label || 'Clinical Fallback Engine'}). Review and edit before signing.`;
+        }
+        pendingAiDraft = null;
+    }
+
+    async function fetchCopilotDraft(regenerate) {
+        if (!draftAiBtn) return;
+        draftAiBtn.disabled = true;
+        if (regenerateAiBtn) regenerateAiBtn.disabled = true;
+        try {
+            const response = await fetch(draftAiBtn.dataset.aiSoapUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    shorthand_notes: shorthandInput ? shorthandInput.value : '',
+                    recorded_weight_kg: weightInput ? weightInput.value : null,
+                    temperature_c: tempInput ? tempInput.value : null,
+                    regenerate: regenerate,
+                }),
+            });
+
+            const draft = await response.json();
+            if (!response.ok) {
+                if (aiStatus) {
+                    aiStatus.classList.remove('d-none');
+                    aiStatus.style.color = 'var(--ps-crimson)';
+                    aiStatus.textContent = draft.message || 'Could not draft AI clinical note.';
+                }
+                return;
+            }
+
+            if (regenerateAiBtn) regenerateAiBtn.classList.remove('d-none');
+
+            if (hasManualDraftContent()) {
+                pendingAiDraft = draft;
+                if (mergePrompt) mergePrompt.classList.remove('d-none');
+            } else {
+                applyAiDraft(draft, 'replace');
+            }
+        } catch (_err) {
+            if (aiStatus) {
+                aiStatus.classList.remove('d-none');
+                aiStatus.style.color = 'var(--ps-crimson)';
+                aiStatus.textContent = 'Unable to reach AI Clinical Copilot right now.';
+            }
+        } finally {
+            draftAiBtn.disabled = false;
+            if (regenerateAiBtn) regenerateAiBtn.disabled = false;
+        }
+    }
+
+    if (draftAiBtn) draftAiBtn.addEventListener('click', () => fetchCopilotDraft(false));
+    if (regenerateAiBtn) regenerateAiBtn.addEventListener('click', () => fetchCopilotDraft(true));
+    if (mergeReplaceBtn) mergeReplaceBtn.addEventListener('click', () => applyAiDraft(pendingAiDraft, 'replace'));
+    if (mergeAppendBtn) mergeAppendBtn.addEventListener('click', () => applyAiDraft(pendingAiDraft, 'append'));
+    if (mergeDismissBtn) {
+        mergeDismissBtn.addEventListener('click', function () {
+            pendingAiDraft = null;
+            if (mergePrompt) mergePrompt.classList.add('d-none');
         });
     }
 });

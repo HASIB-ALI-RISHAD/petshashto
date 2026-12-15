@@ -400,7 +400,22 @@ class DatabaseSeeder extends Seeder
             'time_window' => 'Morning (10AM-1PM)',
             'symptoms' => 'Repeated vomiting and refusal to eat since morning.',
             'triage_level' => 'CRITICAL',
-            'ai_triage_json' => null,
+            'ai_triage_json' => [
+                'urgency_level' => 'CRITICAL',
+                'headline' => 'Immediate Clinic stabilization advised for Milo (Cat).',
+                'recommended_mode' => 'clinic',
+                'recommended_mode_label' => 'In-Clinic',
+                'first_aid_steps' => [
+                    'Keep Milo warm and calm in a ventilated carrier for immediate transport to the Clinic.',
+                    'Withhold food temporarily if active vomiting persists.',
+                ],
+                'never_do_warnings' => [
+                    'Avoid exposing Milo to recorded allergen(s): Penicillin.',
+                    'NEVER give human Paracetamol (Napa/Ace) or Ibuprofen to cats.',
+                ],
+                'source' => 'fallback',
+                'source_label' => 'Clinical Fallback Engine',
+            ],
             'online_meeting_link' => null,
             'status' => 'confirmed',
         ]);
