@@ -117,6 +117,7 @@
                     <label class="form-label small fw-semibold mb-1">Sort By</label>
                     <select name="sort" class="form-select form-select-sm">
                         <option value="lowest_fee" @selected($filters['sort'] === 'lowest_fee')>Lowest Consultation Fee</option>
+                        <option value="available_today" @selected($filters['sort'] === 'available_today')>Most Available Today</option>
                         <option value="newest" @selected($filters['sort'] === 'newest')>Recently Joined</option>
                     </select>
                 </div>
@@ -167,8 +168,9 @@
                         </div>
 
                         <div class="col-lg-3 text-lg-end">
+                            @php $remainingToday = $todaySlots[$vet->id] ?? $vet->dailyCapacity(); @endphp
                             <div class="small fw-semibold mb-2" style="color:var(--ps-pine);">
-                                {{ $vet->dailyCapacity() }} daily slots · {{ $vet->slots_per_window }}/window
+                                {{ $remainingToday }} slot{{ $remainingToday === 1 ? '' : 's' }} left today · {{ $vet->slots_per_window }}/window
                             </div>
                             <div class="d-flex justify-content-lg-end flex-wrap gap-2">
                                 @auth
@@ -179,10 +181,10 @@
                                 <a href="{{ route('vets.show', $vet) }}" class="btn btn-sm ps-btn-outline px-3">View Profile</a>
                                 @auth
                                     @if(auth()->user()->role === 'owner')
-                                        <a href="{{ route('vets.show', $vet) }}" class="btn btn-sm ps-btn-pine px-3">Schedule</a>
+                                        <a href="{{ route('owner.book', $vet) }}" class="btn btn-sm ps-btn-pine px-3">Schedule</a>
                                     @endif
                                 @else
-                                    <a href="{{ route('login', ['redirect' => '/vets/'.$vet->id]) }}" class="btn btn-sm ps-btn-pine px-3">Sign In</a>
+                                    <a href="{{ route('login', ['redirect' => '/owner/book/'.$vet->id]) }}" class="btn btn-sm ps-btn-pine px-3">Sign In</a>
                                 @endauth
                             </div>
                         </div>

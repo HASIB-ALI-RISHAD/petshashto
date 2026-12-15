@@ -93,10 +93,13 @@
                         </div>
                     </div>
                     <div class="col-md-6">
-                        <div class="fw-semibold mb-1">Time Windows ({{ $vet->slots_per_window }} slots/window)</div>
+                        <div class="fw-semibold mb-1">Time Windows ({{ $vet->slots_per_window }} slots/window · {{ $todayAvailability['total_remaining'] ?? 0 }} left today)</div>
                         <ul class="mb-0 ps-3 ps-muted">
-                            @foreach($vet->timeWindowsList() as $win)
-                                <li>{{ $win }}</li>
+                            @foreach($todayAvailability['windows'] ?? [] as $win)
+                                <li>
+                                    {{ $win['window'] }}
+                                    — <strong style="color:{{ $win['is_full'] ? 'var(--ps-crimson)' : 'var(--ps-pine)' }};">{{ $win['is_full'] ? ($todayAvailability['open_weekday'] ? 'FULL today' : 'Closed today') : $win['remaining'].' of '.$win['capacity'].' left today' }}</strong>
+                                </li>
                             @endforeach
                         </ul>
                     </div>
@@ -149,7 +152,7 @@
                     <button type="button" class="btn ps-btn-outline w-100" disabled>Currently Not Accepting New Bookings</button>
                 @else
                     @guest
-                        <a href="{{ route('login', ['redirect' => '/vets/'.$vet->id]) }}" class="btn ps-btn-pine w-100">
+                        <a href="{{ route('login', ['redirect' => '/owner/book/'.$vet->id]) }}" class="btn ps-btn-pine w-100">
                             Sign In to Book →
                         </a>
                         <div class="small ps-muted text-center mt-2">
@@ -157,8 +160,8 @@
                         </div>
                     @else
                         @if(auth()->user()->role === 'owner')
-                            <a href="{{ route('owner.appointments.index') }}" class="btn ps-btn-pine w-100">
-                                Book Appointment (Phase 1 Slot Flow) →
+                            <a href="{{ route('owner.book', $vet) }}" class="btn ps-btn-pine w-100">
+                                Book Appointment →
                             </a>
                         @else
                             <div class="alert border-0 small mb-0 text-center" style="background:var(--ps-sand);color:var(--ps-ink);">

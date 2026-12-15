@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Appointment;
 use App\Models\VetProfile;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Http\Request;
@@ -61,8 +62,51 @@ class HomeController extends Controller
 
         $vets = $query->get();
 
+        $today = now();
+        $todayBookedByVetWindow = [];
+        if ($vets->isNotEmpty()) {
+            $rows = Appointment::query()
+                ->whereIn('vet_id', $vets->pluck('user_id')->all())
+                ->where('appointment_date', $today->toDateString())
+                ->whereIn('status', PetshashtoTaxonomy::ACTIVE_SLOT_STATUSES)
+                ->selectRaw('vet_id, time_window, COUNT(*) as aggregate')
+                ->groupBy(['vet_id', 'time_window'])
+                ->get();
+
+            foreach ($rows as $row) {
+                $todayBookedByVetWindow[(int) $row->vet_id][(string) $row->time_window] = (int) $row->aggregate;
+            }
+        }
+
+        $todaySlots = [];
+        foreach ($vets as $vet) {
+            if (! $vet->isWorkingOnDate($today)) {
+                $todaySlots[$vet->id] = 0;
+
+                continue;
+            }
+
+            $capacity = (int) $vet->slots_per_window;
+            $remaining = 0;
+            foreach ($vet->timeWindowsList() as $windowName) {
+                $booked = $todayBookedByVetWindow[(int) $vet->user_id][$windowName] ?? 0;
+                $remaining += max(0, $capacity - $booked);
+            }
+            $todaySlots[$vet->id] = $remaining;
+        }
+
         if ($sort === 'newest') {
             $vets = $vets->sortByDesc('id')->values();
+        } elseif ($sort === 'available_today') {
+            $vets = $vets->sort(function (VetProfile $a, VetProfile $b) use ($todaySlots, $mode): int {
+                $slotCompare = ($todaySlots[$b->id] ?? 0) <=> ($todaySlots[$a->id] ?? 0);
+                if ($slotCompare !== 0) {
+                    return $slotCompare;
+                }
+
+                return $a->lowestOfferedFee($mode !== '' ? $mode : null)
+                    <=> $b->lowestOfferedFee($mode !== '' ? $mode : null);
+            })->values();
         } else {
             $vets = $vets->sortBy(fn (VetProfile $vet): int => $vet->lowestOfferedFee($mode !== '' ? $mode : null))->values();
         }
@@ -77,6 +121,7 @@ class HomeController extends Controller
 
         return view('home', [
             'vets' => $vets,
+            'todaySlots' => $todaySlots,
             'activeVetCount' => VetProfile::query()->discoverable()->count(),
             'favoriteVetIds' => $favoriteVetIds,
             'districts' => PetshashtoTaxonomy::DISTRICTS,
@@ -105,6 +150,7 @@ class HomeController extends Controller
         return view('vets.show', [
             'vet' => $vet,
             'isSaved' => $isSaved,
+            'todayAvailability' => $vet->availabilityForDate(now()),
         ]);
     }
 

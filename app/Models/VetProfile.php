@@ -226,6 +226,127 @@ class VetProfile extends Model
         return count($this->timeWindowsList()) * (int) $this->slots_per_window;
     }
 
+    public function isWorkingOnDate(Carbon $date): bool
+    {
+        return in_array($date->format('D'), $this->workingDaysList(), true);
+    }
+
+    public function offersMode(string $mode): bool
+    {
+        return match ($mode) {
+            'clinic' => (bool) $this->offers_clinic,
+            'online' => (bool) $this->offers_online,
+            'home' => (bool) $this->offers_home_visit,
+            default => false,
+        };
+    }
+
+    public function feeForMode(string $mode): int
+    {
+        return match ($mode) {
+            'clinic' => (int) $this->clinic_fee,
+            'online' => (int) $this->online_fee,
+            'home' => (int) $this->home_visit_fee,
+            default => 0,
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function offeredModes(): array
+    {
+        return array_values(array_filter(
+            PetshashtoTaxonomy::CONSULT_MODES,
+            fn (string $mode): bool => $this->offersMode($mode)
+        ));
+    }
+
+    public function firstOpenWorkingDate(Carbon $today, Carbon $maxDate): Carbon
+    {
+        $cursor = $today->copy();
+        while ($cursor->lessThanOrEqualTo($maxDate)) {
+            if ($this->isWorkingOnDate($cursor)) {
+                return $cursor;
+            }
+            $cursor->addDay();
+        }
+
+        return $today->copy();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function activeSlotCountsForDate(Carbon $date): array
+    {
+        return Appointment::query()
+            ->where('vet_id', $this->user_id)
+            ->where('appointment_date', $date->toDateString())
+            ->whereIn('status', PetshashtoTaxonomy::ACTIVE_SLOT_STATUSES)
+            ->selectRaw('time_window, COUNT(*) as aggregate')
+            ->groupBy('time_window')
+            ->pluck('aggregate', 'time_window')
+            ->map(fn ($count): int => (int) $count)
+            ->all();
+    }
+
+    public function bookedSlotsCountFor(Carbon $date, string $timeWindow): int
+    {
+        return $this->activeSlotCountsForDate($date)[$timeWindow] ?? 0;
+    }
+
+    /**
+     * Compute live per-Time-Window capacity, booked count, remaining slots, and full flag for a date.
+     *
+     * @return array{
+     *     date: string,
+     *     weekday: string,
+     *     open_weekday: bool,
+     *     accepting_bookings: bool,
+     *     total_remaining: int,
+     *     windows: list<array{window: string, capacity: int, booked: int, remaining: int, is_full: bool}>
+     * }
+     */
+    public function availabilityForDate(Carbon $date): array
+    {
+        $dateString = $date->toDateString();
+        $openWeekday = $this->isWorkingOnDate($date);
+        $capacity = (int) $this->slots_per_window;
+        $bookedByWindow = $this->activeSlotCountsForDate($date);
+
+        $windows = [];
+        $totalRemaining = 0;
+
+        foreach ($this->timeWindowsList() as $windowName) {
+            $booked = $bookedByWindow[$windowName] ?? 0;
+            $remaining = $openWeekday ? max(0, $capacity - $booked) : 0;
+            $totalRemaining += $remaining;
+
+            $windows[] = [
+                'window' => $windowName,
+                'capacity' => $capacity,
+                'booked' => $booked,
+                'remaining' => $remaining,
+                'is_full' => $remaining === 0,
+            ];
+        }
+
+        return [
+            'date' => $dateString,
+            'weekday' => $date->format('D'),
+            'open_weekday' => $openWeekday,
+            'accepting_bookings' => $this->isAcceptingBookings(),
+            'total_remaining' => $totalRemaining,
+            'windows' => $windows,
+        ];
+    }
+
+    public function remainingSlotsForDate(Carbon $date): int
+    {
+        return $this->availabilityForDate($date)['total_remaining'];
+    }
+
     public function lowestOfferedFee(?string $mode = null): int
     {
         if ($mode === 'clinic' && $this->offers_clinic) {

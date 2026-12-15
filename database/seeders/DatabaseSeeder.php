@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\Appointment;
+use App\Models\Invoice;
 use App\Models\Pet;
 use App\Models\PreventiveRecord;
 use App\Models\User;
@@ -108,7 +110,7 @@ class DatabaseSeeder extends Seeder
             'microchip_no' => '985112004819201',
         ]);
 
-        Pet::create([
+        $coco = Pet::create([
             'owner_id' => $tanvir->id,
             'name' => 'Coco',
             'species' => 'Rabbit/Exotic',
@@ -347,6 +349,70 @@ class DatabaseSeeder extends Seeder
             'next_due_date' => now()->subDays(12)->toDateString(),
             'batch_no' => null,
             'notes' => 'Quarterly indoor deworming dose.',
+        ]);
+
+        // 8. Baseline Confirmed Appointments & Split Invoices
+        $nusratProfile = $seededVets['nusrat@petshashto.bd'];
+
+        $miloCriticalAppt = Appointment::create([
+            'booking_code' => 'PS-MILO01',
+            'pet_id' => $milo->id,
+            'owner_id' => $farhana->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'consult_mode' => 'clinic',
+            'visit_reason' => 'Sudden Illness',
+            'appointment_date' => now()->toDateString(),
+            'time_window' => 'Morning (10AM-1PM)',
+            'symptoms' => 'Repeated vomiting and refusal to eat since morning.',
+            'triage_level' => 'CRITICAL',
+            'ai_triage_json' => null,
+            'online_meeting_link' => null,
+            'status' => 'confirmed',
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0001',
+            'appointment_id' => $miloCriticalAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $mahmudProfile->clinic_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'due_at_visit_amount' => $mahmudProfile->clinic_fee,
+            'payment_method' => 'bKash',
+            'payment_status' => 'paid',
+        ]);
+
+        $cocoTeleDate = now()->addDays(2);
+        if ($cocoTeleDate->format('D') === 'Fri') {
+            $cocoTeleDate = $cocoTeleDate->addDay();
+        }
+
+        $cocoTeleAppt = Appointment::create([
+            'booking_code' => 'PS-COCO02',
+            'pet_id' => $coco->id,
+            'owner_id' => $tanvir->id,
+            'vet_id' => $nusratProfile->user_id,
+            'consult_mode' => 'online',
+            'visit_reason' => 'Wellness Exam',
+            'appointment_date' => $cocoTeleDate->toDateString(),
+            'time_window' => 'Evening (5PM-9PM)',
+            'symptoms' => 'Dietary fiber & dental checkup consultation.',
+            'triage_level' => 'ROUTINE',
+            'ai_triage_json' => null,
+            'online_meeting_link' => 'https://meet.petshashto.bd/room/ps-coco02',
+            'status' => 'confirmed',
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0002',
+            'appointment_id' => $cocoTeleAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_snapshot' => null,
+            'promo_discount' => 0,
+            'vet_fee' => $nusratProfile->online_fee,
+            'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT + $nusratProfile->online_fee,
+            'due_at_visit_amount' => 0,
+            'payment_method' => 'Nagad',
+            'payment_status' => 'paid',
         ]);
     }
 }

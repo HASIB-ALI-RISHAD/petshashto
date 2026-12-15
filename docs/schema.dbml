@@ -1,4 +1,4 @@
-// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (8 Domain Tables)
+// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (10 Domain Tables)
 // Paste directly into https://dbdiagram.io/d
 
 TableGroup accounts_and_pets {
@@ -12,6 +12,11 @@ TableGroup vet_directory {
   vet_clinic_services
   favorite_vets
   vet_listing_payments
+}
+
+TableGroup bookings_and_monetization {
+  appointments
+  invoices
 }
 
 TableGroup clinical_and_support {
@@ -149,6 +154,58 @@ Table preventive_records {
   }
 }
 
+Table appointments {
+  id bigint [primary key, increment]
+  booking_code varchar(30) [not null, unique]
+  pet_id bigint [not null]
+  owner_id bigint [not null]
+  vet_id bigint [not null]
+  consult_mode varchar(20) [not null, note: 'clinic | online | home']
+  visit_reason varchar(100) [not null, default: 'Sudden Illness']
+  appointment_date date [not null]
+  time_window varchar(60) [not null]
+  symptoms text [not null]
+  triage_level varchar(20) [not null, default: 'ROUTINE', note: 'CRITICAL | URGENT | ROUTINE']
+  ai_triage_json text
+  online_meeting_link varchar(255)
+  status varchar(20) [not null, default: 'confirmed', note: 'confirmed | in_progress | completed | cancelled | no_show']
+  cancellation_reason varchar(255)
+  cancelled_by_role varchar(20)
+  rating tinyint
+  review_text text
+  reviewed_at datetime
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (vet_id, appointment_date, time_window, status)
+    (owner_id, appointment_date)
+    (pet_id, appointment_date)
+    (vet_id, rating)
+  }
+}
+
+Table invoices {
+  id bigint [primary key, increment]
+  invoice_no varchar(40) [not null, unique]
+  appointment_id bigint [not null, unique]
+  booking_deposit integer [not null, default: 100]
+  promo_code_snapshot varchar(40)
+  promo_discount integer [not null, default: 0]
+  vet_fee integer [not null]
+  online_paid_amount integer [not null]
+  due_at_visit_amount integer [not null]
+  payment_method varchar(40) [not null]
+  payment_status varchar(20) [not null, default: 'paid', note: 'paid | refunded']
+  refunded_at datetime
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (payment_status, created_at)
+  }
+}
+
 Ref: pets.owner_id > users.id [delete: restrict]
 Ref: vet_profiles.user_id - users.id [delete: restrict]
 Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
@@ -157,5 +214,9 @@ Ref: favorite_vets.user_id > users.id [delete: cascade]
 Ref: favorite_vets.vet_profile_id > vet_profiles.id [delete: cascade]
 Ref: vet_listing_payments.vet_profile_id > vet_profiles.id [delete: restrict]
 Ref: vet_listing_payments.granted_by_admin_id > users.id [delete: set null]
+Ref: appointments.pet_id > pets.id [delete: restrict]
+Ref: appointments.owner_id > users.id [delete: restrict]
+Ref: appointments.vet_id > users.id [delete: restrict]
+Ref: invoices.appointment_id - appointments.id [delete: restrict]
 Ref: preventive_records.pet_id > pets.id [delete: cascade]
 Ref: preventive_records.vet_id > users.id [delete: set null]

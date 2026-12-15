@@ -51,6 +51,11 @@ class Pet extends Model
             ->orderByDesc('id');
     }
 
+    public function appointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class, 'pet_id');
+    }
+
     /**
      * Determine whether deleting this pet must soft-delete archive it to preserve historical records.
      */

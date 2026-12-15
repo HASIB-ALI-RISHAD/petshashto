@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AppointmentBookingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\OwnerFavoriteController;
 use App\Http\Controllers\OwnerPetController;
 use App\Http\Controllers\OwnerPreventiveRecordController;
@@ -14,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/vets', fn () => redirect('/#directory'))->name('vets.index');
 Route::get('/vets/{vet}', [HomeController::class, 'showVet'])->name('vets.show');
+Route::get('/vets/{vet}/availability', [AppointmentBookingController::class, 'availability'])->name('vets.availability');
 
 // Real Email / Password Authentication (zero demo-login bypasses)
 Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -39,11 +42,9 @@ Route::middleware(['auth', 'role:owner'])
         Route::delete('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'destroy'])->name('preventive-records.destroy');
         Route::post('/favorites/{vet}/toggle', [OwnerFavoriteController::class, 'toggle'])->name('favorites.toggle');
 
-        Route::get('/appointments', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Pet Parent Portal',
-            'pageTitle' => 'Appointments & Slot Booking',
-            'phaseNote' => 'Scheduled for Phase 1 (Ticket 06): Live per-Time-Window slot locking, ৳100 Booking Deposit checkout, Tele-Vet meeting links, and split Invoices.',
-        ]))->name('appointments.index');
+        Route::get('/book/{vet}', [AppointmentBookingController::class, 'create'])->name('book');
+        Route::post('/book/{vet}', [AppointmentBookingController::class, 'store'])->name('book.store');
+        Route::get('/appointments', [AppointmentBookingController::class, 'index'])->name('appointments.index');
 
         Route::get('/care-plans', fn () => view('portal.coming_soon', [
             'portalTitle' => 'Pet Parent Portal',
@@ -57,6 +58,11 @@ Route::middleware(['auth', 'role:owner'])
             'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Submit booking disputes, refund inquiries, and clinic tickets directly to Admin.',
         ]))->name('tickets.index');
     });
+
+// Shared Authenticated Documents (strict ownership authorization in controllers)
+Route::middleware('auth')
+    ->get('/invoices/{invoice}', [InvoiceController::class, 'show'])
+    ->name('invoices.show');
 
 // Veterinarian Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
 Route::middleware(['auth', 'role:vet'])

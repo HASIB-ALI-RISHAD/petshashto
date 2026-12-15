@@ -68,6 +68,16 @@ class User extends Authenticatable
             ->orderByPivot('created_at', 'desc');
     }
 
+    public function ownerAppointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class, 'owner_id');
+    }
+
+    public function vetAppointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class, 'vet_id');
+    }
+
     public function dashboardRoute(): string
     {
         return match ($this->role) {

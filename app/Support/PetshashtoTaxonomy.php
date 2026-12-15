@@ -72,6 +72,40 @@ class PetshashtoTaxonomy
 
     public const PREVENTIVE_DUE_SOON_DAYS = 14;
 
+    public const BOOKING_DEPOSIT_BDT = 100;
+
+    public const BOOKING_HORIZON_DAYS = 30;
+
+    public const CONSULT_MODES = [
+        'clinic',
+        'online',
+        'home',
+    ];
+
+    public const VISIT_REASONS = [
+        'Sudden Illness',
+        'Wellness Exam',
+        'Vaccination / Booster',
+        'Deworming / Parasite Care',
+        'Dermatology / Skin Issue',
+        'Surgery / Spay-Neuter Consult',
+        'Follow-up',
+    ];
+
+    public const APPOINTMENT_STATUSES = [
+        'confirmed',
+        'in_progress',
+        'completed',
+        'cancelled',
+        'no_show',
+    ];
+
+    public const ACTIVE_SLOT_STATUSES = [
+        'confirmed',
+        'in_progress',
+        'completed',
+    ];
+
     public static function speciesBadgeIcon(string $species): string
     {
         return match ($species) {
