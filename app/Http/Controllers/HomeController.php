@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\VetProfile;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -70,9 +71,14 @@ class HomeController extends Controller
             ? PetshashtoTaxonomy::DISTRICTS[$district]
             : collect(PetshashtoTaxonomy::DISTRICTS)->flatten()->values()->all();
 
+        $favoriteVetIds = $this->isAuthenticatedOwner()
+            ? Auth::user()->favoriteVets()->pluck('vet_profiles.id')->map(fn ($id): int => (int) $id)->all()
+            : [];
+
         return view('home', [
             'vets' => $vets,
             'activeVetCount' => VetProfile::query()->discoverable()->count(),
+            'favoriteVetIds' => $favoriteVetIds,
             'districts' => PetshashtoTaxonomy::DISTRICTS,
             'thanaOptions' => $thanaOptions,
             'speciesList' => PetshashtoTaxonomy::SPECIES,
@@ -92,9 +98,18 @@ class HomeController extends Controller
     public function showVet(VetProfile $vet): View
     {
         $vet->load(['user', 'acceptedSpecies', 'clinicServices']);
+        $isSaved = $this->isAuthenticatedOwner()
+            ? Auth::user()->favoriteVets()->where('vet_profiles.id', $vet->id)->exists()
+            : false;
 
         return view('vets.show', [
             'vet' => $vet,
+            'isSaved' => $isSaved,
         ]);
+    }
+
+    private function isAuthenticatedOwner(): bool
+    {
+        return Auth::check() && Auth::user()->role === 'owner';
     }
 }

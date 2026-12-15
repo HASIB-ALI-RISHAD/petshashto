@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Petshashto — Veterinary Care Built for Bangladesh Households')</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
@@ -209,6 +210,56 @@
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    document.addEventListener('click', async function (event) {
+        const btn = event.target.closest('.js-fav-toggle');
+        if (!btn || btn.disabled) return;
+
+        const url = btn.dataset.toggleUrl;
+        const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        if (!url || !csrfMeta) return;
+
+        btn.disabled = true;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfMeta.getAttribute('content') || '',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+            });
+            if (!response.ok) return;
+
+            const data = await response.json();
+            const isSaved = Boolean(data.saved);
+            btn.dataset.saved = isSaved ? '1' : '0';
+            btn.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
+            btn.classList.toggle('ps-btn-pine', isSaved);
+            btn.classList.toggle('ps-btn-outline', !isSaved);
+
+            const icon = btn.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('bi-heart-fill', isSaved);
+                icon.classList.toggle('bi-heart', !isSaved);
+            }
+
+            const label = btn.querySelector('.js-fav-label');
+            if (label) {
+                label.textContent = isSaved ? 'Saved' : 'Save';
+            }
+
+            if (btn.dataset.removeCard === '1' && !isSaved) {
+                const card = btn.closest('.js-saved-vet-card');
+                if (card) {
+                    card.remove();
+                }
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    });
+    </script>
     @stack('scripts')
 </body>
 </html>

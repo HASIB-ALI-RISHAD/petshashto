@@ -171,10 +171,11 @@ class VetProfileAndDiscoveryTest extends TestCase
         $vet = User::where('email', 'mahmud@petshashto.bd')->firstOrFail();
         $admin = User::where('email', 'admin@petshashto.bd')->firstOrFail();
 
-        $this->actingAs($owner)->get('/owner/dashboard')->assertOk()->assertSee('Milo')->assertSee('Archived Pets (1)');
+        $this->actingAs($owner)->get('/owner/dashboard')->assertOk()->assertSee('Milo')->assertSee('Archived Pets (1)')->assertSee('Saved Veterinarians')->assertSee('Dr. Mahmudul Hasan');
         $this->actingAs($owner)->get('/owner/pets')->assertOk()->assertSee('Bella');
         $this->actingAs($vet)->get('/vet/dashboard')->assertOk()->assertSee('Dhanmondi Pet Care');
         $this->actingAs($vet)->get('/vet/settings')->assertOk()->assertSee('Clinic & Schedule Settings');
+        $this->actingAs($vet)->get('/vet/listing')->assertOk()->assertSee('bKash')->assertSee('Active');
         $this->actingAs($admin)->get('/admin/dashboard')->assertOk()->assertSee('Dr. Kamrul Islam');
     }
 }

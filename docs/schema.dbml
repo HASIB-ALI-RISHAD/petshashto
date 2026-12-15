@@ -1,4 +1,4 @@
-// Petshashto v2 — Phase 0 Normalized MariaDB 10.4 / MySQL Schema (5 Domain Tables)
+// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (7 Domain Tables)
 // Paste directly into https://dbdiagram.io/d
 
 TableGroup accounts_and_pets {
@@ -10,6 +10,8 @@ TableGroup vet_directory {
   vet_profiles
   vet_accepted_species
   vet_clinic_services
+  favorite_vets
+  vet_listing_payments
 }
 
 Table users {
@@ -94,7 +96,41 @@ Table vet_clinic_services {
   }
 }
 
+Table favorite_vets {
+  user_id bigint [not null]
+  vet_profile_id bigint [not null]
+  created_at timestamp
+
+  indexes {
+    (user_id, vet_profile_id) [pk]
+    vet_profile_id
+  }
+}
+
+Table vet_listing_payments {
+  id bigint [primary key, increment]
+  vet_profile_id bigint [not null]
+  entry_type varchar(20) [not null, note: 'renewal | admin_grant']
+  amount_bdt integer [not null]
+  days_added smallint [not null, default: 30]
+  payment_method varchar(40) [not null]
+  period_starts_at datetime [not null]
+  period_ends_at datetime [not null]
+  granted_by_admin_id bigint
+  note varchar(255)
+  created_at timestamp
+
+  indexes {
+    (vet_profile_id, created_at)
+    (entry_type, created_at)
+  }
+}
+
 Ref: pets.owner_id > users.id [delete: restrict]
 Ref: vet_profiles.user_id - users.id [delete: restrict]
 Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
 Ref: vet_clinic_services.vet_profile_id > vet_profiles.id [delete: cascade]
+Ref: favorite_vets.user_id > users.id [delete: cascade]
+Ref: favorite_vets.vet_profile_id > vet_profiles.id [delete: cascade]
+Ref: vet_listing_payments.vet_profile_id > vet_profiles.id [delete: restrict]
+Ref: vet_listing_payments.granted_by_admin_id > users.id [delete: set null]

@@ -3,7 +3,9 @@
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\OwnerFavoriteController;
 use App\Http\Controllers\OwnerPetController;
+use App\Http\Controllers\VetListingController;
 use App\Http\Controllers\VetProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,6 +33,7 @@ Route::middleware(['auth', 'role:owner'])
         Route::put('/pets/{pet}', [OwnerPetController::class, 'update'])->name('pets.update');
         Route::delete('/pets/{pet}', [OwnerPetController::class, 'destroy'])->name('pets.destroy');
         Route::post('/pets/{pet}/restore', [OwnerPetController::class, 'restore'])->name('pets.restore');
+        Route::post('/favorites/{vet}/toggle', [OwnerFavoriteController::class, 'toggle'])->name('favorites.toggle');
 
         Route::get('/appointments', fn () => view('portal.coming_soon', [
             'portalTitle' => 'Pet Parent Portal',
@@ -60,11 +63,8 @@ Route::middleware(['auth', 'role:vet'])
         Route::get('/settings', [VetProfileController::class, 'editSettings'])->name('settings');
         Route::put('/settings', [VetProfileController::class, 'updateSettings'])->name('settings.update');
 
-        Route::get('/listing', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Veterinarian Portal',
-            'pageTitle' => 'Monthly Listing Plan (৳1,000/mo)',
-            'phaseNote' => 'Your 30-day Free Trial is active from signup! Simulated +30d bKash/Nagad/Card renewals and payment ledger ship in Phase 1 (Ticket 04).',
-        ]))->name('listing');
+        Route::get('/listing', [VetListingController::class, 'show'])->name('listing');
+        Route::post('/listing/renew', [VetListingController::class, 'renew'])->name('listing.renew');
 
         Route::get('/tickets', fn () => view('portal.coming_soon', [
             'portalTitle' => 'Veterinarian Portal',

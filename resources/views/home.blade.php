@@ -170,7 +170,12 @@
                             <div class="small fw-semibold mb-2" style="color:var(--ps-pine);">
                                 {{ $vet->dailyCapacity() }} daily slots · {{ $vet->slots_per_window }}/window
                             </div>
-                            <div class="d-flex justify-content-lg-end gap-2">
+                            <div class="d-flex justify-content-lg-end flex-wrap gap-2">
+                                @auth
+                                    @if(auth()->user()->role === 'owner')
+                                        <x-favorite-toggle-button :vet="$vet" :saved="in_array($vet->id, $favoriteVetIds ?? [], true)" />
+                                    @endif
+                                @endauth
                                 <a href="{{ route('vets.show', $vet) }}" class="btn btn-sm ps-btn-outline px-3">View Profile</a>
                                 @auth
                                     @if(auth()->user()->role === 'owner')

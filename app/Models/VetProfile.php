@@ -6,7 +6,10 @@ use App\Support\PetshashtoTaxonomy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class VetProfile extends Model
@@ -62,6 +65,71 @@ class VetProfile extends Model
         return $this->hasMany(VetClinicService::class, 'vet_profile_id');
     }
 
+    public function favoritedByUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'favorite_vets', 'vet_profile_id', 'user_id')
+            ->withPivot('created_at');
+    }
+
+    public function listingPayments(): HasMany
+    {
+        return $this->hasMany(VetListingPayment::class, 'vet_profile_id')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Compute the next +30-day Listing Plan coverage window (stacking when unexpired, fresh start when expired).
+     *
+     * @return array{starts_at: Carbon, ends_at: Carbon}
+     */
+    public function nextListingCycleWindow(?Carbon $referenceNow = null): array
+    {
+        $now = ($referenceNow ?? now())->copy();
+        $startsAt = ($this->listing_expires_at !== null && $this->listing_expires_at->greaterThan($now))
+            ? $this->listing_expires_at->copy()
+            : $now;
+
+        return [
+            'starts_at' => $startsAt,
+            'ends_at' => $startsAt->copy()->addDays(PetshashtoTaxonomy::LISTING_PLAN_CYCLE_DAYS),
+        ];
+    }
+
+    /**
+     * Renew Listing Plan by +30 days inside a row-locked transaction (stacking when unexpired, fresh start when expired).
+     */
+    public function renewListingPlan(string $paymentMethod): VetListingPayment
+    {
+        $payment = DB::transaction(function () use ($paymentMethod): VetListingPayment {
+            $locked = self::query()->whereKey($this->id)->lockForUpdate()->firstOrFail();
+            $now = now();
+            $window = $locked->nextListingCycleWindow($now);
+
+            $locked->update([
+                'listing_plan_type' => 'paid',
+                'listing_expires_at' => $window['ends_at'],
+            ]);
+
+            return VetListingPayment::create([
+                'vet_profile_id' => $locked->id,
+                'entry_type' => 'renewal',
+                'amount_bdt' => PetshashtoTaxonomy::LISTING_PLAN_MONTHLY_FEE_BDT,
+                'days_added' => PetshashtoTaxonomy::LISTING_PLAN_CYCLE_DAYS,
+                'payment_method' => $paymentMethod,
+                'period_starts_at' => $window['starts_at'],
+                'period_ends_at' => $window['ends_at'],
+                'granted_by_admin_id' => null,
+                'note' => '30-day Listing Plan renewal via simulated '.$paymentMethod.' checkout.',
+                'created_at' => $now,
+            ]);
+        });
+
+        $this->refresh();
+
+        return $payment;
+    }
+
     /**
      * Publicly discoverable practitioners: never suspended and unexpired Listing Plan.
      */
@@ -81,6 +149,14 @@ class VetProfile extends Model
             return 'Suspended';
         }
 
+        return $this->listingPlanStatus();
+    }
+
+    /**
+     * Derive Trial, Active, or Expired Listing Plan status independent of moderation suspension.
+     */
+    public function listingPlanStatus(): string
+    {
         if ($this->listing_expires_at === null || $this->listing_expires_at->lessThanOrEqualTo(now())) {
             return 'Expired';
         }
@@ -101,7 +177,7 @@ class VetProfile extends Model
             return 0;
         }
 
-        return (int) now()->diffInDays($this->listing_expires_at);
+        return (int) ceil(now()->diffInSeconds($this->listing_expires_at) / 86400);
     }
 
     /**
@@ -191,7 +267,7 @@ class VetProfile extends Model
     }
 
     /**
-     * @param list<string> $species
+     * @param  list<string>  $species
      */
     public function syncAcceptedSpecies(array $species): void
     {
@@ -203,7 +279,7 @@ class VetProfile extends Model
     }
 
     /**
-     * @param list<string> $services
+     * @param  list<string>  $services
      */
     public function syncClinicServices(array $services): void
     {

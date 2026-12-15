@@ -4,9 +4,11 @@ namespace Database\Seeders;
 
 use App\Models\Pet;
 use App\Models\User;
+use App\Models\VetListingPayment;
 use App\Models\VetProfile;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class DatabaseSeeder extends Seeder
 {
@@ -243,6 +245,8 @@ class DatabaseSeeder extends Seeder
             ],
         ];
 
+        $seededVets = [];
+
         foreach ($vetsData as $data) {
             $vetUser = User::create([
                 'name' => $data['name'],
@@ -280,6 +284,45 @@ class DatabaseSeeder extends Seeder
 
             $profile->syncAcceptedSpecies($data['species']);
             $profile->syncClinicServices($data['services']);
+            $seededVets[$data['email']] = $profile;
         }
+
+        // 5. Saved Veterinarians (Farhana Rahman's 2 favorite practitioners)
+        foreach (['mahmud@petshashto.bd', 'farzana@petshashto.bd'] as $favEmail) {
+            DB::table('favorite_vets')->insert([
+                'user_id' => $farhana->id,
+                'vet_profile_id' => $seededVets[$favEmail]->id,
+                'created_at' => now(),
+            ]);
+        }
+
+        // 6. Veterinarian Listing Plan Renewal Ledger (1 paid renewal each for Dr. Mahmudul & Dr. Farzana)
+        $mahmudProfile = $seededVets['mahmud@petshashto.bd'];
+        VetListingPayment::create([
+            'vet_profile_id' => $mahmudProfile->id,
+            'entry_type' => 'renewal',
+            'amount_bdt' => PetshashtoTaxonomy::LISTING_PLAN_MONTHLY_FEE_BDT,
+            'days_added' => PetshashtoTaxonomy::LISTING_PLAN_CYCLE_DAYS,
+            'payment_method' => 'bKash',
+            'period_starts_at' => now()->subDays(6),
+            'period_ends_at' => $mahmudProfile->listing_expires_at,
+            'granted_by_admin_id' => null,
+            'note' => '30-day Listing Plan renewal via simulated bKash checkout.',
+            'created_at' => now()->subDays(6),
+        ]);
+
+        $farzanaProfile = $seededVets['farzana@petshashto.bd'];
+        VetListingPayment::create([
+            'vet_profile_id' => $farzanaProfile->id,
+            'entry_type' => 'renewal',
+            'amount_bdt' => PetshashtoTaxonomy::LISTING_PLAN_MONTHLY_FEE_BDT,
+            'days_added' => PetshashtoTaxonomy::LISTING_PLAN_CYCLE_DAYS,
+            'payment_method' => 'Nagad',
+            'period_starts_at' => now()->subDays(12),
+            'period_ends_at' => $farzanaProfile->listing_expires_at,
+            'granted_by_admin_id' => null,
+            'note' => '30-day Listing Plan renewal via simulated Nagad checkout.',
+            'created_at' => now()->subDays(12),
+        ]);
     }
 }

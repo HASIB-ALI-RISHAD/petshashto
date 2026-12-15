@@ -54,6 +54,16 @@ class PetshashtoTaxonomy
         'Night Tele-Slot (9PM-11PM)',
     ];
 
+    public const PAYMENT_METHODS = [
+        'bKash',
+        'Nagad',
+        'Card',
+    ];
+
+    public const LISTING_PLAN_MONTHLY_FEE_BDT = 1000;
+
+    public const LISTING_PLAN_CYCLE_DAYS = 30;
+
     public static function speciesBadgeIcon(string $species): string
     {
         return match ($species) {

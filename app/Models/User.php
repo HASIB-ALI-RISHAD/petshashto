@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -58,6 +59,13 @@ class User extends Authenticatable
     public function vetProfile(): HasOne
     {
         return $this->hasOne(VetProfile::class, 'user_id');
+    }
+
+    public function favoriteVets(): BelongsToMany
+    {
+        return $this->belongsToMany(VetProfile::class, 'favorite_vets', 'user_id', 'vet_profile_id')
+            ->withPivot('created_at')
+            ->orderByPivot('created_at', 'desc');
     }
 
     public function dashboardRoute(): string

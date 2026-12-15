@@ -18,11 +18,13 @@ class OwnerPetController extends Controller
         $user = Auth::user();
         $pets = $user->pets()->latest()->get();
         $archivedPets = $user->pets()->onlyTrashed()->latest('deleted_at')->get();
+        $savedVets = $user->favoriteVets()->with(['user', 'acceptedSpecies'])->get();
 
         return view('owner.dashboard', [
             'user' => $user,
             'pets' => $pets,
             'archivedPets' => $archivedPets,
+            'savedVets' => $savedVets,
         ]);
     }
 

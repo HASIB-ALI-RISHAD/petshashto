@@ -30,11 +30,18 @@
                         <div class="ps-monogram" style="width:88px;height:88px;font-size:2rem;">{{ $vet->initials() }}</div>
                     @endif
                     <div class="flex-grow-1">
-                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                            <h1 class="ps-serif fs-2 mb-0">{{ $vet->user->name }}</h1>
-                            <span class="ps-tag {{ $vet->isAcceptingBookings() ? 'ps-tag-pine' : 'ps-tag-crimson' }}">
-                                {{ $vet->listingStatus() }}
-                            </span>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <h1 class="ps-serif fs-2 mb-0">{{ $vet->user->name }}</h1>
+                                <span class="ps-tag {{ $vet->isAcceptingBookings() ? 'ps-tag-pine' : 'ps-tag-crimson' }}">
+                                    {{ $vet->listingStatus() }}
+                                </span>
+                            </div>
+                            @auth
+                                @if(auth()->user()->role === 'owner')
+                                    <x-favorite-toggle-button :vet="$vet" :saved="$isSaved ?? false" />
+                                @endif
+                            @endauth
                         </div>
                         <div class="fw-semibold mb-1">{{ $vet->degree }} · {{ $vet->specialty }}</div>
                         <div class="small ps-muted">Trusted Practitioner · {{ $vet->district }}</div>
