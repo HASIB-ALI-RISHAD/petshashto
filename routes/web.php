@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminPromoCodeController;
 use App\Http\Controllers\AppointmentBookingController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\HomeController;
@@ -41,6 +42,7 @@ Route::middleware(['auth', 'role:owner'])
         Route::put('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'update'])->name('preventive-records.update');
         Route::delete('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'destroy'])->name('preventive-records.destroy');
         Route::post('/favorites/{vet}/toggle', [OwnerFavoriteController::class, 'toggle'])->name('favorites.toggle');
+        Route::post('/promo/validate', [AppointmentBookingController::class, 'validatePromo'])->name('promo.validate');
 
         Route::get('/book/{vet}', [AppointmentBookingController::class, 'create'])->name('book');
         Route::post('/book/{vet}', [AppointmentBookingController::class, 'store'])->name('book.store');
@@ -96,11 +98,10 @@ Route::middleware(['auth', 'role:admin'])
             'phaseNote' => 'Scheduled for Phase 1 (Ticket 11): Active / Suspended visibility toggle and +30 Days Manual Listing Grant.',
         ]))->name('vets.index');
 
-        Route::get('/promos', fn () => view('portal.coming_soon', [
-            'portalTitle' => 'Admin Portal',
-            'pageTitle' => 'Promo Codes',
-            'phaseNote' => 'Scheduled for Phase 1 (Ticket 07): Flat & percentage Booking Deposit Promo Codes with expiry and usage caps.',
-        ]))->name('promos.index');
+        Route::get('/promos', [AdminPromoCodeController::class, 'index'])->name('promos.index');
+        Route::post('/promos', [AdminPromoCodeController::class, 'store'])->name('promos.store');
+        Route::post('/promos/{promo}/toggle', [AdminPromoCodeController::class, 'toggle'])->name('promos.toggle');
+        Route::delete('/promos/{promo}', [AdminPromoCodeController::class, 'destroy'])->name('promos.destroy');
 
         Route::get('/tickets', fn () => view('portal.coming_soon', [
             'portalTitle' => 'Admin Portal',

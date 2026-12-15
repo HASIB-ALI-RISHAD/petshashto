@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Appointment;
 use App\Models\Invoice;
 use App\Models\Pet;
+use App\Models\PromoCode;
+use App\Models\PromoCodeRedemption;
 use App\Models\VetProfile;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Http\JsonResponse;
@@ -44,6 +46,62 @@ class AppointmentBookingController extends Controller
         }
 
         return response()->json($vet->availabilityForDate($date));
+    }
+
+    public function validatePromo(Request $request): JsonResponse
+    {
+        $code = PromoCode::normalizeCode((string) $request->input('code', ''));
+        if ($code === '') {
+            return response()->json([
+                'valid' => false,
+                'code' => '',
+                'message' => 'Please enter a Promo Code.',
+            ], 422);
+        }
+
+        $promo = PromoCode::where('code', $code)->first();
+        if (! $promo) {
+            return response()->json([
+                'valid' => false,
+                'code' => $code,
+                'message' => 'Invalid Promo Code. Please check the spelling and try again.',
+            ], 422);
+        }
+
+        $rejection = $promo->rejectionReasonForUser((int) Auth::id());
+        if ($rejection !== null) {
+            return response()->json([
+                'valid' => false,
+                'code' => $promo->code,
+                'message' => $rejection,
+            ], 422);
+        }
+
+        $deposit = PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT;
+        $discountAmount = $promo->calculateDepositDiscount($deposit);
+
+        $consultMode = (string) $request->input('consult_mode', 'clinic');
+        $onlineVetFee = 0;
+        if ($consultMode === 'online' && $request->filled('vet_profile_id')) {
+            $vetProfile = VetProfile::find((int) $request->input('vet_profile_id'));
+            if ($vetProfile && $vetProfile->offers_online) {
+                $onlineVetFee = (int) $vetProfile->online_fee;
+            }
+        }
+
+        $split = Invoice::calculateFeeSplit($consultMode, $onlineVetFee, $discountAmount, $deposit);
+
+        return response()->json([
+            'valid' => true,
+            'code' => $promo->code,
+            'discount_type' => $promo->discount_type,
+            'discount_amount' => $discountAmount,
+            'deposit_after_discount' => $split['deposit_after_discount'],
+            'online_payable' => $split['online_paid_amount'],
+            'message' => $split['deposit_after_discount'] === 0
+                ? "Promo Code {$promo->code} applied: ৳{$discountAmount} off Booking Deposit (Promo Waived)."
+                : "Promo Code {$promo->code} applied: ৳{$discountAmount} off Booking Deposit.",
+        ]);
     }
 
     public function create(Request $request, VetProfile $vet): View|RedirectResponse
@@ -108,7 +166,11 @@ class AppointmentBookingController extends Controller
             'appointment_date' => ['required', 'date_format:Y-m-d'],
             'time_window' => ['required', 'string', 'max:60'],
             'symptoms' => ['required', 'string', 'max:1500'],
-            'payment_method' => ['required', 'string', Rule::in(PetshashtoTaxonomy::PAYMENT_METHODS)],
+            'promo_code' => ['nullable', 'string', 'max:40'],
+            'payment_method' => ['nullable', 'string', Rule::in(array_merge(
+                PetshashtoTaxonomy::PAYMENT_METHODS,
+                [PetshashtoTaxonomy::PROMO_WAIVED_PAYMENT_METHOD]
+            ))],
             'policy_ack' => ['accepted'],
         ], [
             'policy_ack.accepted' => 'You must acknowledge the strictly book-only and non-refundable Booking Deposit policy before checkout.',
@@ -175,6 +237,51 @@ class AppointmentBookingController extends Controller
                 ]);
             }
 
+            $deposit = PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT;
+            $rawPromoCode = PromoCode::normalizeCode((string) ($validated['promo_code'] ?? ''));
+            $lockedPromo = null;
+            $promoDiscount = 0;
+
+            if ($rawPromoCode !== '') {
+                $lockedPromo = PromoCode::query()
+                    ->where('code', $rawPromoCode)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $lockedPromo) {
+                    throw ValidationException::withMessages([
+                        'promo_code' => 'Invalid Promo Code. Please check the code or clear it before submitting.',
+                    ]);
+                }
+
+                $redemptionCount = $lockedPromo->redemptions()->count();
+                $rejection = $lockedPromo->rejectionReasonForUser((int) Auth::id(), $redemptionCount);
+                if ($rejection !== null) {
+                    throw ValidationException::withMessages([
+                        'promo_code' => $rejection,
+                    ]);
+                }
+
+                $promoDiscount = $lockedPromo->calculateDepositDiscount($deposit);
+            }
+
+            $vetFee = $lockedVet->feeForMode($validated['consult_mode']);
+            $split = Invoice::calculateFeeSplit($validated['consult_mode'], $vetFee, $promoDiscount, $deposit);
+            $onlinePaidAmount = $split['online_paid_amount'];
+            $dueAtVisitAmount = $split['due_at_visit_amount'];
+
+            if ($onlinePaidAmount === 0) {
+                $paymentMethod = PetshashtoTaxonomy::PROMO_WAIVED_PAYMENT_METHOD;
+            } else {
+                $requestedMethod = (string) ($validated['payment_method'] ?? '');
+                if (! in_array($requestedMethod, PetshashtoTaxonomy::PAYMENT_METHODS, true)) {
+                    throw ValidationException::withMessages([
+                        'payment_method' => 'Please select a simulated payment method (bKash, Nagad, or Card).',
+                    ]);
+                }
+                $paymentMethod = $requestedMethod;
+            }
+
             $bookingCode = $this->generateUniqueBookingCode();
             $onlineMeetingLink = $validated['consult_mode'] === 'online'
                 ? 'https://meet.petshashto.bd/room/'.strtolower($bookingCode)
@@ -196,25 +303,27 @@ class AppointmentBookingController extends Controller
                 'status' => 'confirmed',
             ]);
 
-            $deposit = PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT;
-            $vetFee = $lockedVet->feeForMode($validated['consult_mode']);
-            $onlinePaidAmount = $validated['consult_mode'] === 'online'
-                ? $deposit + $vetFee
-                : $deposit;
-            $dueAtVisitAmount = $validated['consult_mode'] === 'online'
-                ? 0
-                : $vetFee;
+            if ($lockedPromo !== null) {
+                PromoCodeRedemption::create([
+                    'promo_code_id' => $lockedPromo->id,
+                    'user_id' => Auth::id(),
+                    'appointment_id' => $appointment->id,
+                    'discount_amount' => $promoDiscount,
+                    'created_at' => now(),
+                ]);
+            }
 
             return Invoice::create([
                 'invoice_no' => $this->generateUniqueInvoiceNo(),
                 'appointment_id' => $appointment->id,
                 'booking_deposit' => $deposit,
-                'promo_code_snapshot' => null,
-                'promo_discount' => 0,
+                'promo_code_id' => $lockedPromo?->id,
+                'promo_code_snapshot' => $lockedPromo?->code,
+                'promo_discount' => $promoDiscount,
                 'vet_fee' => $vetFee,
                 'online_paid_amount' => $onlinePaidAmount,
                 'due_at_visit_amount' => $dueAtVisitAmount,
-                'payment_method' => $validated['payment_method'],
+                'payment_method' => $paymentMethod,
                 'payment_status' => 'paid',
                 'refunded_at' => null,
             ]);

@@ -112,7 +112,7 @@
                     <hr class="my-2" style="border-color:rgba(20,49,41,0.18);">
                     <div class="d-flex justify-content-between fw-bold" style="color:var(--ps-pine);">
                         <span>Total Paid Online ({{ $invoice->payment_method }})</span>
-                        <span>৳{{ number_format($invoice->online_paid_amount) }}</span>
+                        <span>{{ $invoice->formattedOnlinePaidAmount() }}</span>
                     </div>
                 </div>
             </div>

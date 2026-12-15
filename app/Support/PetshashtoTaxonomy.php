@@ -76,6 +76,13 @@ class PetshashtoTaxonomy
 
     public const BOOKING_HORIZON_DAYS = 30;
 
+    public const PROMO_DISCOUNT_TYPES = [
+        'flat',
+        'percent',
+    ];
+
+    public const PROMO_WAIVED_PAYMENT_METHOD = 'Promo Waived';
+
     public const CONSULT_MODES = [
         'clinic',
         'online',

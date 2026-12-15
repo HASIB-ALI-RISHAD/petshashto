@@ -68,7 +68,7 @@
                         @if($invoice)
                             <div class="small">
                                 <span class="ps-muted">Paid Online:</span>
-                                <strong style="color:var(--ps-pine);">৳{{ number_format($invoice->online_paid_amount) }}</strong>
+                                <strong style="color:var(--ps-pine);">{{ $invoice->formattedOnlinePaidAmount() }}</strong>
                             </div>
                             <div class="small mb-2">
                                 <span class="ps-muted">Due at Visit:</span>

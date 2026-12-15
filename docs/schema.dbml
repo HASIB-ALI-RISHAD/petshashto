@@ -1,4 +1,4 @@
-// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (10 Domain Tables)
+// Petshashto v2 — Normalized MariaDB 10.4 / MySQL Schema (12 Domain Tables)
 // Paste directly into https://dbdiagram.io/d
 
 TableGroup accounts_and_pets {
@@ -15,8 +15,10 @@ TableGroup vet_directory {
 }
 
 TableGroup bookings_and_monetization {
+  promo_codes
   appointments
   invoices
+  promo_code_redemptions
 }
 
 TableGroup clinical_and_support {
@@ -154,6 +156,23 @@ Table preventive_records {
   }
 }
 
+Table promo_codes {
+  id bigint [primary key, increment]
+  code varchar(40) [not null, unique]
+  discount_type varchar(20) [not null, note: 'flat | percent']
+  discount_value integer [not null]
+  max_discount_bdt integer
+  max_uses integer
+  expires_at date
+  is_active boolean [not null, default: true]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (is_active, expires_at)
+  }
+}
+
 Table appointments {
   id bigint [primary key, increment]
   booking_code varchar(30) [not null, unique]
@@ -190,6 +209,7 @@ Table invoices {
   invoice_no varchar(40) [not null, unique]
   appointment_id bigint [not null, unique]
   booking_deposit integer [not null, default: 100]
+  promo_code_id bigint
   promo_code_snapshot varchar(40)
   promo_discount integer [not null, default: 0]
   vet_fee integer [not null]
@@ -206,6 +226,19 @@ Table invoices {
   }
 }
 
+Table promo_code_redemptions {
+  id bigint [primary key, increment]
+  promo_code_id bigint [not null]
+  user_id bigint [not null]
+  appointment_id bigint [not null, unique]
+  discount_amount integer [not null]
+  created_at timestamp
+
+  indexes {
+    (promo_code_id, user_id) [unique]
+  }
+}
+
 Ref: pets.owner_id > users.id [delete: restrict]
 Ref: vet_profiles.user_id - users.id [delete: restrict]
 Ref: vet_accepted_species.vet_profile_id > vet_profiles.id [delete: cascade]
@@ -218,5 +251,9 @@ Ref: appointments.pet_id > pets.id [delete: restrict]
 Ref: appointments.owner_id > users.id [delete: restrict]
 Ref: appointments.vet_id > users.id [delete: restrict]
 Ref: invoices.appointment_id - appointments.id [delete: restrict]
+Ref: invoices.promo_code_id > promo_codes.id [delete: set null]
+Ref: promo_code_redemptions.promo_code_id > promo_codes.id [delete: restrict]
+Ref: promo_code_redemptions.user_id > users.id [delete: restrict]
+Ref: promo_code_redemptions.appointment_id - appointments.id [delete: restrict]
 Ref: preventive_records.pet_id > pets.id [delete: cascade]
 Ref: preventive_records.vet_id > users.id [delete: set null]

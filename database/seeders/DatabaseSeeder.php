@@ -6,6 +6,8 @@ use App\Models\Appointment;
 use App\Models\Invoice;
 use App\Models\Pet;
 use App\Models\PreventiveRecord;
+use App\Models\PromoCode;
+use App\Models\PromoCodeRedemption;
 use App\Models\User;
 use App\Models\VetListingPayment;
 use App\Models\VetProfile;
@@ -96,7 +98,7 @@ class DatabaseSeeder extends Seeder
         ]);
         $rio->delete();
 
-        Pet::create([
+        $rex = Pet::create([
             'owner_id' => $tanvir->id,
             'name' => 'Rex',
             'species' => 'Dog',
@@ -351,7 +353,38 @@ class DatabaseSeeder extends Seeder
             'notes' => 'Quarterly indoor deworming dose.',
         ]);
 
-        // 8. Baseline Confirmed Appointments & Split Invoices
+        // 8. Admin-Managed Promo Codes (PAWS50, FREE100, OLD20)
+        $paws50 = PromoCode::create([
+            'code' => 'PAWS50',
+            'discount_type' => 'flat',
+            'discount_value' => 50,
+            'max_discount_bdt' => null,
+            'max_uses' => 50,
+            'expires_at' => now()->addDays(25)->toDateString(),
+            'is_active' => true,
+        ]);
+
+        PromoCode::create([
+            'code' => 'FREE100',
+            'discount_type' => 'percent',
+            'discount_value' => 100,
+            'max_discount_bdt' => 100,
+            'max_uses' => 20,
+            'expires_at' => now()->addDays(20)->toDateString(),
+            'is_active' => true,
+        ]);
+
+        PromoCode::create([
+            'code' => 'OLD20',
+            'discount_type' => 'percent',
+            'discount_value' => 20,
+            'max_discount_bdt' => 50,
+            'max_uses' => 30,
+            'expires_at' => now()->subDays(10)->toDateString(),
+            'is_active' => true,
+        ]);
+
+        // 9. Baseline Confirmed Appointments, Split Invoices & Promo Redemption
         $nusratProfile = $seededVets['nusrat@petshashto.bd'];
 
         $miloCriticalAppt = Appointment::create([
@@ -373,6 +406,7 @@ class DatabaseSeeder extends Seeder
             'invoice_no' => 'INV-2026-0001',
             'appointment_id' => $miloCriticalAppt->id,
             'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
             'promo_code_snapshot' => null,
             'promo_discount' => 0,
             'vet_fee' => $mahmudProfile->clinic_fee,
@@ -406,12 +440,54 @@ class DatabaseSeeder extends Seeder
             'invoice_no' => 'INV-2026-0002',
             'appointment_id' => $cocoTeleAppt->id,
             'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => null,
             'promo_code_snapshot' => null,
             'promo_discount' => 0,
             'vet_fee' => $nusratProfile->online_fee,
             'online_paid_amount' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT + $nusratProfile->online_fee,
             'due_at_visit_amount' => 0,
             'payment_method' => 'Nagad',
+            'payment_status' => 'paid',
+        ]);
+
+        $rexTeleDate = now()->addDay();
+        if ($rexTeleDate->format('D') === 'Fri') {
+            $rexTeleDate = $rexTeleDate->addDay();
+        }
+
+        $rexTeleAppt = Appointment::create([
+            'booking_code' => 'PS-REX03',
+            'pet_id' => $rex->id,
+            'owner_id' => $tanvir->id,
+            'vet_id' => $mahmudProfile->user_id,
+            'consult_mode' => 'online',
+            'visit_reason' => 'Dermatology / Skin Issue',
+            'appointment_date' => $rexTeleDate->toDateString(),
+            'time_window' => 'Evening (5PM-9PM)',
+            'symptoms' => 'Persistent paw licking and mild ear redness since yesterday.',
+            'triage_level' => 'URGENT',
+            'ai_triage_json' => null,
+            'online_meeting_link' => 'https://meet.petshashto.bd/room/ps-rex03',
+            'status' => 'confirmed',
+        ]);
+        PromoCodeRedemption::create([
+            'promo_code_id' => $paws50->id,
+            'user_id' => $tanvir->id,
+            'appointment_id' => $rexTeleAppt->id,
+            'discount_amount' => 50,
+            'created_at' => now()->subHours(2),
+        ]);
+        Invoice::create([
+            'invoice_no' => 'INV-2026-0003',
+            'appointment_id' => $rexTeleAppt->id,
+            'booking_deposit' => PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT,
+            'promo_code_id' => $paws50->id,
+            'promo_code_snapshot' => $paws50->code,
+            'promo_discount' => 50,
+            'vet_fee' => $mahmudProfile->online_fee,
+            'online_paid_amount' => (PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT - 50) + $mahmudProfile->online_fee,
+            'due_at_visit_amount' => 0,
+            'payment_method' => 'bKash',
             'payment_status' => 'paid',
         ]);
     }

@@ -157,14 +157,35 @@
                         </div>
                     </div>
 
-                    {{-- 5. Payment Method --}}
+                    {{-- 5. Promo Code (Optional Deposit Discount) & Payment Method --}}
                     <div class="mb-3">
+                        <label for="promo-code-input" class="form-label small fw-semibold">Promo Code (Optional · Booking Deposit Only)</label>
+                        <div class="input-group">
+                            <input
+                                type="text"
+                                name="promo_code"
+                                id="promo-code-input"
+                                value="{{ old('promo_code') }}"
+                                class="form-control text-uppercase"
+                                placeholder="e.g. PAWS50 or FREE100"
+                                maxlength="40"
+                            >
+                            <button type="button" id="apply-promo-btn" data-validate-url="{{ route('owner.promo.validate') }}" class="btn ps-btn-outline px-3">Apply</button>
+                            <button type="button" id="clear-promo-btn" class="btn btn-outline-secondary d-none">Clear</button>
+                        </div>
+                        <div id="promo-feedback" class="small mt-2 d-none"></div>
+                    </div>
+
+                    <div class="mb-3" id="payment-method-section">
                         <label class="form-label small fw-semibold">Simulated Checkout Method</label>
-                        <div class="row g-2">
+                        <div id="promo-waived-banner" class="alert border-0 rounded-3 small mb-2 d-none" style="background:var(--ps-sage-tint);color:var(--ps-pine);">
+                            <strong>৳0 — Promo Waived:</strong> Your Promo Code covers 100% of the Booking Deposit. No online payment method is required.
+                        </div>
+                        <div class="row g-2" id="payment-methods-grid">
                             @foreach($paymentMethods as $method)
                                 <div class="col-4">
                                     <label class="d-flex align-items-center gap-2 p-2 px-3 rounded-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.14);cursor:pointer;">
-                                        <input type="radio" name="payment_method" value="{{ $method }}" class="form-check-input" @checked(old('payment_method', 'bKash') === $method)>
+                                        <input type="radio" name="payment_method" value="{{ $method }}" class="form-check-input js-payment-radio" @checked(old('payment_method', 'bKash') === $method)>
                                         <span class="small fw-semibold">{{ $method }}</span>
                                     </label>
                                 </div>
@@ -203,6 +224,10 @@
                 <div class="d-flex justify-content-between small">
                     <span>Booking Deposit</span>
                     <span>৳{{ $bookingDeposit }}</span>
+                </div>
+                <div class="d-flex justify-content-between small d-none" id="summary-promo-row" style="color:var(--ps-pine);">
+                    <span id="summary-promo-label">Promo Discount</span>
+                    <span id="summary-promo-amount">−৳0</span>
                 </div>
                 <div class="d-flex justify-content-between small" id="summary-online-fee-row" style="display:none !important;">
                     <span>Tele-Vet Consultation Fee</span>
@@ -243,7 +268,9 @@
 document.addEventListener('DOMContentLoaded', function () {
     const acceptedSpecies = @json($acceptedSpecies);
     const bookingDeposit = @json($bookingDeposit);
+    const vetProfileId = @json($vet->id);
     const availabilityUrl = @json(route('vets.availability', $vet));
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
     const petSelect = document.getElementById('booking-pet');
     const mismatchAlert = document.getElementById('species-mismatch-alert');
@@ -251,6 +278,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const dateInput = document.getElementById('booking-date');
     const windowsContainer = document.getElementById('time-windows-container');
     const availabilityStatus = document.getElementById('availability-status');
+
+    const promoInput = document.getElementById('promo-code-input');
+    const applyPromoBtn = document.getElementById('apply-promo-btn');
+    const promoValidateUrl = applyPromoBtn ? applyPromoBtn.dataset.validateUrl : '';
+    const clearPromoBtn = document.getElementById('clear-promo-btn');
+    const promoFeedback = document.getElementById('promo-feedback');
+    const promoWaivedBanner = document.getElementById('promo-waived-banner');
+    const paymentMethodsGrid = document.getElementById('payment-methods-grid');
+
+    let appliedPromo = null;
 
     function syncSpeciesGuard() {
         if (!petSelect || !mismatchAlert || !submitBtn) return;
@@ -266,21 +303,108 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!checked) return;
         const mode = checked.value;
         const fee = Number(checked.dataset.fee || 0);
+        const promoDiscount = appliedPromo ? Number(appliedPromo.discount || 0) : 0;
+        const depositAfter = Math.max(0, bookingDeposit - promoDiscount);
+        const onlineTotal = mode === 'online' ? depositAfter + fee : depositAfter;
+
+        const promoRow = document.getElementById('summary-promo-row');
+        const promoLabel = document.getElementById('summary-promo-label');
+        const promoAmountEl = document.getElementById('summary-promo-amount');
         const onlineFeeRow = document.getElementById('summary-online-fee-row');
         const onlineFeeVal = document.getElementById('summary-online-fee');
         const paidOnline = document.getElementById('summary-paid-online');
         const dueVisit = document.getElementById('summary-due-visit');
 
+        if (promoRow && promoLabel && promoAmountEl) {
+            if (promoDiscount > 0 && appliedPromo) {
+                promoRow.classList.remove('d-none');
+                promoLabel.textContent = 'Promo Code (' + appliedPromo.code + ')';
+                promoAmountEl.textContent = '−৳' + promoDiscount;
+            } else {
+                promoRow.classList.add('d-none');
+            }
+        }
+
+        const formattedOnline = onlineTotal === 0 ? '৳0 — Promo Waived' : '৳' + onlineTotal;
         if (mode === 'online') {
             onlineFeeRow.style.removeProperty('display');
             onlineFeeVal.textContent = '৳' + fee;
-            paidOnline.textContent = '৳' + (bookingDeposit + fee);
+            paidOnline.textContent = formattedOnline;
             dueVisit.textContent = '৳0 (Pre-paid)';
         } else {
             onlineFeeRow.style.setProperty('display', 'none', 'important');
-            paidOnline.textContent = '৳' + bookingDeposit;
+            paidOnline.textContent = formattedOnline;
             dueVisit.textContent = '৳' + fee;
         }
+
+        const isWaived = onlineTotal === 0;
+        if (promoWaivedBanner) promoWaivedBanner.classList.toggle('d-none', !isWaived);
+        if (paymentMethodsGrid) paymentMethodsGrid.classList.toggle('d-none', isWaived);
+    }
+
+    function showPromoFeedback(ok, message) {
+        if (!promoFeedback) return;
+        promoFeedback.classList.remove('d-none');
+        promoFeedback.className = 'small mt-2 p-2 px-3 rounded-3';
+        promoFeedback.style.background = ok ? 'var(--ps-sage-tint)' : 'var(--ps-crimson-tint)';
+        promoFeedback.style.color = ok ? 'var(--ps-pine)' : 'var(--ps-crimson)';
+        promoFeedback.textContent = message;
+    }
+
+    async function applyPromoCode() {
+        if (!promoInput || !applyPromoBtn) return;
+        const code = promoInput.value.trim().toUpperCase();
+        promoInput.value = code;
+        const checkedMode = document.querySelector('.js-mode-radio:checked');
+        const consultMode = checkedMode ? checkedMode.value : 'clinic';
+
+        applyPromoBtn.disabled = true;
+        try {
+            const response = await fetch(promoValidateUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: JSON.stringify({
+                    code: code,
+                    consult_mode: consultMode,
+                    vet_profile_id: vetProfileId,
+                }),
+            });
+
+            const payload = await response.json();
+            if (!response.ok || !payload.valid) {
+                appliedPromo = null;
+                if (clearPromoBtn) clearPromoBtn.classList.add('d-none');
+                showPromoFeedback(false, payload.message || 'Promo Code could not be applied.');
+                syncFeeSummary();
+                return;
+            }
+
+            appliedPromo = {
+                code: payload.code,
+                discount: Number(payload.discount_amount || 0),
+            };
+            promoInput.value = payload.code;
+            if (clearPromoBtn) clearPromoBtn.classList.remove('d-none');
+            showPromoFeedback(true, payload.message || ('Promo Code ' + payload.code + ' applied.'));
+            syncFeeSummary();
+        } catch (err) {
+            showPromoFeedback(false, 'Unable to validate Promo Code right now.');
+        } finally {
+            applyPromoBtn.disabled = false;
+        }
+    }
+
+    function clearPromoCode() {
+        appliedPromo = null;
+        if (promoInput) promoInput.value = '';
+        if (promoFeedback) promoFeedback.classList.add('d-none');
+        if (clearPromoBtn) clearPromoBtn.classList.add('d-none');
+        syncFeeSummary();
     }
 
     async function refreshAvailability() {
@@ -357,6 +481,24 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (dateInput) {
         dateInput.addEventListener('change', refreshAvailability);
+    }
+    if (applyPromoBtn) {
+        applyPromoBtn.addEventListener('click', applyPromoCode);
+    }
+    if (clearPromoBtn) {
+        clearPromoBtn.addEventListener('click', clearPromoCode);
+    }
+    if (promoInput) {
+        promoInput.addEventListener('input', function () {
+            if (appliedPromo && promoInput.value.trim().toUpperCase() !== appliedPromo.code) {
+                appliedPromo = null;
+                if (clearPromoBtn) clearPromoBtn.classList.add('d-none');
+                syncFeeSummary();
+            }
+        });
+    }
+    if (promoInput && promoInput.value.trim() !== '') {
+        applyPromoCode();
     }
 });
 </script>

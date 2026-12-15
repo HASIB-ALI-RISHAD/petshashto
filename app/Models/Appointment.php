@@ -71,6 +71,11 @@ class Appointment extends Model
         return $this->hasOne(Invoice::class, 'appointment_id');
     }
 
+    public function promoCodeRedemption(): HasOne
+    {
+        return $this->hasOne(PromoCodeRedemption::class, 'appointment_id');
+    }
+
     public function consultModeLabel(): string
     {
         return match ($this->consult_mode) {
