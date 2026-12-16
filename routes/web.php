@@ -33,7 +33,7 @@ Route::get('/register', [AuthController::class, 'showRegister'])->name('register
 Route::post('/register', [AuthController::class, 'register'])->name('register.store');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-// Pet Parent Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
+// Pet Parent Portal
 Route::middleware(['auth', 'role:owner'])
     ->prefix('owner')
     ->name('owner.')
@@ -71,7 +71,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/prescriptions/{record}', [PrescriptionController::class, 'show'])->name('prescriptions.show');
 });
 
-// Veterinarian Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
+// Veterinarian Portal
 Route::middleware(['auth', 'role:vet'])
     ->prefix('vet')
     ->name('vet.')
@@ -95,7 +95,7 @@ Route::middleware(['auth', 'role:vet'])
         Route::post('/tickets', [SupportTicketController::class, 'store'])->name('tickets.store');
     });
 
-// Admin Portal (Phase 0 active + Phase 1 sidebar roadmap placeholders)
+// Admin Portal
 Route::middleware(['auth', 'role:admin'])
     ->prefix('admin')
     ->name('admin.')

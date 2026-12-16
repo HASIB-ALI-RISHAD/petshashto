@@ -22,3 +22,9 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Personal agent instructions, PRDs, specs, and local scratch plans
+/.scratch/
+/AGENTS.md
+/CLAUDE.md
+/docs/agents/
