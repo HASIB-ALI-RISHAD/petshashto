@@ -75,7 +75,7 @@
                     </div>
 
                     @if($appt->isActionable())
-                        @include('admin.tickets._intervention_panel', ['appt' => $appt, 'activeVets' => $activeVets])
+                        @include('admin.tickets._intervention_panel', ['appt' => $appt, 'activeVets' => $activeVets, 'ticket' => $ticket])
                     @endif
                 </div>
             @endif

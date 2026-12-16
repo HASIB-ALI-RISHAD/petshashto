@@ -24,7 +24,7 @@
     <div class="ps-frame p-3 mb-4" style="background:var(--ps-ochre-tint);border-color:rgba(201,123,36,0.35);">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
             <div>
-                <strong>Listing {{ $listingStatus }}:</strong> You are hidden from public directory search and new bookings, while pre-existing confirmed Appointments below remain fully accessible for Consultations and Digital Rx.
+                <strong>Listing {{ $listingStatus }}:</strong> You are hidden from public directory search and new Appointments, while pre-existing confirmed Appointments below remain fully accessible for Consultations and Digital Rx.
             </div>
             @if($planStatus === 'Expired')
                 <a href="{{ route('vet.listing') }}" class="btn btn-sm ps-btn-pine">Renew Listing Plan →</a>

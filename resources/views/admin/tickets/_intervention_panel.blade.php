@@ -8,6 +8,9 @@
             <form method="POST" action="{{ route('admin.appointments.intervene', $appt) }}" class="p-2 rounded-2 h-100" style="background:var(--ps-canvas);">
                 @csrf
                 <input type="hidden" name="action" value="reassign_vet">
+                @if(isset($ticket) && $ticket)
+                    <input type="hidden" name="support_ticket_id" value="{{ $ticket->id }}">
+                @endif
                 <div class="small fw-semibold mb-1">1. Reassign Vet</div>
                 <div class="small ps-muted mb-2">Active Vet · matching species &amp; mode · deposit carries forward.</div>
                 <select name="target_vet_profile_id" class="form-select form-select-sm mb-2 js-reassign-vet-select" required>
@@ -44,6 +47,15 @@
                         >
                     </div>
                 </div>
+                @if(isset($ticket) && $ticket)
+                    <input
+                        type="text"
+                        name="admin_resolution_note"
+                        maxlength="2000"
+                        class="form-control form-control-sm mb-2"
+                        placeholder="Optional ticket resolution note"
+                    >
+                @endif
                 <button type="submit" class="btn btn-sm ps-btn-outline w-100">Reassign Vet</button>
             </form>
         </div>
@@ -53,6 +65,9 @@
             <form method="POST" action="{{ route('admin.appointments.intervene', $appt) }}" class="p-2 rounded-2 h-100" style="background:var(--ps-canvas);">
                 @csrf
                 <input type="hidden" name="action" value="force_reschedule">
+                @if(isset($ticket) && $ticket)
+                    <input type="hidden" name="support_ticket_id" value="{{ $ticket->id }}">
+                @endif
                 <div class="small fw-semibold mb-1">2. Force-Reschedule</div>
                 <div class="small ps-muted mb-2">Checks capacity; deposit carries forward unchanged.</div>
                 <input
@@ -72,6 +87,15 @@
                         <option value="{{ $win }}" @selected($appt->time_window === $win)>{{ $win }}</option>
                     @endforeach
                 </select>
+                @if(isset($ticket) && $ticket)
+                    <input
+                        type="text"
+                        name="admin_resolution_note"
+                        maxlength="2000"
+                        class="form-control form-control-sm mb-2"
+                        placeholder="Optional ticket resolution note"
+                    >
+                @endif
                 <button type="submit" class="btn btn-sm ps-btn-outline w-100">Force-Reschedule</button>
             </form>
         </div>
@@ -81,6 +105,9 @@
             <form method="POST" action="{{ route('admin.appointments.intervene', $appt) }}" class="p-2 rounded-2 h-100" style="background:var(--ps-crimson-tint);">
                 @csrf
                 <input type="hidden" name="action" value="cancel_refund">
+                @if(isset($ticket) && $ticket)
+                    <input type="hidden" name="support_ticket_id" value="{{ $ticket->id }}">
+                @endif
                 <div class="small fw-semibold mb-1" style="color:var(--ps-crimson);">3. Cancel &amp; Refund Deposit</div>
                 <div class="small ps-muted mb-2">Marks Invoice refunded &amp; restores Promo Code eligibility.</div>
                 <input
@@ -91,6 +118,15 @@
                     placeholder="Required Admin reason"
                     required
                 >
+                @if(isset($ticket) && $ticket)
+                    <input
+                        type="text"
+                        name="admin_resolution_note"
+                        maxlength="2000"
+                        class="form-control form-control-sm mb-2"
+                        placeholder="Optional ticket resolution note"
+                    >
+                @endif
                 <button type="submit" class="btn btn-sm btn-outline-danger w-100">Cancel &amp; Refund Deposit</button>
             </form>
         </div>

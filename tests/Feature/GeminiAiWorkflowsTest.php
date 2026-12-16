@@ -303,6 +303,22 @@ class GeminiAiWorkflowsTest extends TestCase
                             ]],
                         ],
                     ]],
+                ], 200)
+                ->push(['error' => 'rate_limited'], 429)
+                ->push([
+                    'candidates' => [[
+                        'content' => [
+                            'parts' => [[
+                                'text' => json_encode([
+                                    'verdict_badge' => 'CAUTION',
+                                    'title' => 'Dairy Cow Milk May Trigger Feline GI Upset',
+                                    'species_explanation' => 'Adult cats commonly lack lactase enzyme, leading to loose stool.',
+                                    'safe_guidance' => ['Offer fresh clean water instead of cow milk.'],
+                                    'emergency_note' => 'Book a Consultation if diarrhea lasts over 24 hours.',
+                                ]),
+                            ]],
+                        ],
+                    ]],
                 ], 200),
         ]);
 
@@ -353,6 +369,30 @@ class GeminiAiWorkflowsTest extends TestCase
 
         Http::assertSentCount(1);
 
+        // 2b. Second Pet Parent's cat (different name/weight, same species & Penicillin allergy) hits cache without leaking Milo's name or weight
+        $otherCat = Pet::create([
+            'owner_id' => $otherOwner->id,
+            'name' => 'Snowball',
+            'species' => 'Cat',
+            'breed' => 'Local Deshi',
+            'age_months' => 10,
+            'gender' => 'Female',
+            'weight_kg' => 2.10,
+            'allergies' => 'Penicillin',
+        ]);
+
+        $crossPet = $this->actingAs($otherOwner)
+            ->postJson('/owner/pets/'.$otherCat->id.'/ai-advisor', [
+                'topic' => 'food_plant_medicine',
+                'query' => 'Lily plant',
+            ])
+            ->assertOk()
+            ->assertJsonPath('cached', true);
+
+        $this->assertStringNotContainsString('3.70', json_encode($crossPet->json()));
+
+        Http::assertSentCount(1);
+
         // 3. Different query hits Gemini again and adds second DB cache entry
         $this->actingAs($owner)
             ->postJson('/owner/pets/'.$milo->id.'/ai-advisor', [
@@ -366,7 +406,29 @@ class GeminiAiWorkflowsTest extends TestCase
         Http::assertSentCount(2);
         $this->assertDatabaseCount('cache', 2);
 
-        // 4. Blank key exercises offline clinical fallbacks: recorded allergy (Penicillin) + Cat Napa + Safe Boiled Chicken
+        // 3b. Transient Gemini 429 error on Advisor must NOT poison the 30-day cache once Gemini recovers
+        $this->actingAs($owner)
+            ->postJson('/owner/pets/'.$milo->id.'/ai-advisor', [
+                'topic' => 'food_plant_medicine',
+                'query' => 'Fresh cow milk',
+            ])
+            ->assertOk()
+            ->assertJsonPath('source', 'fallback');
+
+        $this->assertDatabaseCount('cache', 2);
+
+        $this->actingAs($owner)
+            ->postJson('/owner/pets/'.$milo->id.'/ai-advisor', [
+                'topic' => 'food_plant_medicine',
+                'query' => 'Fresh cow milk',
+            ])
+            ->assertOk()
+            ->assertJsonPath('source', 'gemini')
+            ->assertJsonPath('cached', false);
+
+        $this->assertDatabaseCount('cache', 3);
+
+        // 4. Blank key exercises offline clinical fallbacks: recorded allergy (Penicillin) + Cat Napa + Safe Boiled Chicken (and zero leakage of pet name/weight)
         config(['services.gemini.key' => '']);
         Http::fake();
 
@@ -381,6 +443,7 @@ class GeminiAiWorkflowsTest extends TestCase
             ->assertJsonPath('source_label', 'Clinical Fallback Engine');
 
         $this->assertStringContainsString('Penicillin', json_encode($allergyResp->json()));
+        $this->assertStringNotContainsString('Milo', json_encode($allergyResp->json()));
 
         $napaResp = $this->actingAs($owner)
             ->postJson('/owner/pets/'.$milo->id.'/ai-advisor', [

@@ -227,25 +227,7 @@ class AppointmentBookingController extends Controller
                 ]);
             }
 
-            if (! $lockedVet->isWorkingOnDate($appointmentDate)) {
-                throw ValidationException::withMessages([
-                    'appointment_date' => 'The Clinic is closed on '.$appointmentDate->format('l').'. Please select a working day.',
-                ]);
-            }
-
-            if (! in_array($validated['time_window'], $lockedVet->timeWindowsList(), true)) {
-                throw ValidationException::withMessages([
-                    'time_window' => 'The selected Time Window is not configured for this Veterinarian.',
-                ]);
-            }
-
-            $bookedCount = $lockedVet->bookedSlotsCountFor($appointmentDate, $validated['time_window']);
-
-            if ($bookedCount >= (int) $lockedVet->slots_per_window) {
-                throw ValidationException::withMessages([
-                    'time_window' => 'That Time Window is now FULL. Please select another Time Window or date.',
-                ]);
-            }
+            $lockedVet->assertScheduleWindowAvailable($appointmentDate, $validated['time_window']);
 
             $deposit = PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT;
             $rawPromoCode = PromoCode::normalizeCode((string) ($validated['promo_code'] ?? ''));

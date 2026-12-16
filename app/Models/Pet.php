@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class Pet extends Model
@@ -70,11 +69,11 @@ class Pet extends Model
      */
     public function hasClinicalOrBillingHistory(): bool
     {
-        if (Schema::hasTable('appointments') && DB::table('appointments')->where('pet_id', $this->id)->exists()) {
+        if (DB::table('appointments')->where('pet_id', $this->id)->exists()) {
             return true;
         }
 
-        if (Schema::hasTable('medical_records') && DB::table('medical_records')->where('pet_id', $this->id)->exists()) {
+        if (DB::table('medical_records')->where('pet_id', $this->id)->exists()) {
             return true;
         }
 
@@ -256,10 +255,6 @@ class Pet extends Model
      */
     public function activeFollowUpReminder(?Carbon $asOf = null): ?array
     {
-        if (! Schema::hasTable('medical_records')) {
-            return null;
-        }
-
         $latestRecord = $this->relationLoaded('medicalRecords')
             ? $this->medicalRecords->sortByDesc(fn (MedicalRecord $r): string => ($r->vet_signed_at?->format('Y-m-d H:i:s') ?? '').'-'.str_pad((string) $r->id, 10, '0', STR_PAD_LEFT))->first()
             : $this->medicalRecords()->with(['vet.vetProfile', 'appointment'])->first();

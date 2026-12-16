@@ -829,8 +829,12 @@ class VetConsultationAndRxTest extends TestCase
         $this->assertDatabaseMissing('care_plan_tasks', ['id' => $taskDrop->id]);
         $this->assertCount(2, $record->carePlanTasks()->get());
 
-        // Advance past 24h boundary (+24h 1m): amendments now forbidden (403) and room locks read-only
+        // Advance past 24h boundary (+24h 1m): amendments now forbidden (403 even on empty/invalid payload) and room locks read-only
         Carbon::setTestNow('2026-12-17 10:01:00');
+        $this->actingAs($attendingVetUser)
+            ->put('/vet/prescriptions/'.$record->id, [])
+            ->assertForbidden();
+
         $this->actingAs($attendingVetUser)
             ->put('/vet/prescriptions/'.$record->id, [
                 'soap_subjective' => 'Late edit',

@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 class MedicalRecord extends Model
 {
@@ -160,7 +159,7 @@ class MedicalRecord extends Model
             ->when($keptIds !== [], fn ($q) => $q->whereNotIn('id', $keptIds))
             ->delete();
 
-        if ($keptIds !== [] && Schema::hasTable('care_plan_checkoffs')) {
+        if ($keptIds !== []) {
             DB::table('care_plan_checkoffs')
                 ->whereIn('care_plan_task_id', $keptIds)
                 ->where('day_number', '>', (int) $this->care_plan_days)

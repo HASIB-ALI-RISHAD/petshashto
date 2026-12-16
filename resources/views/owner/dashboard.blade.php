@@ -204,9 +204,7 @@
             @foreach($savedVets as $savedVet)
                 @php
                     $isAvailable = $savedVet->isAcceptingBookings();
-                    $bookUrl = \Illuminate\Support\Facades\Route::has('owner.book')
-                        ? route('owner.book', $savedVet)
-                        : route('owner.appointments.index');
+                    $bookUrl = route('owner.book', $savedVet);
                 @endphp
                 <div class="col-md-6 js-saved-vet-card">
                     <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-between gap-3" style="background:var(--ps-canvas);border:1px solid rgba(20,49,41,0.12);">

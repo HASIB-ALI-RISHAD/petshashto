@@ -596,11 +596,13 @@ class SupportTicketsAndAdminGovernanceTest extends TestCase
             'time_window' => 'Morning (10AM-1PM)',
         ])->assertSessionHasErrors('appointment_date');
 
-        // Force-Reschedule succeeds on Saturday Morning with Vet B
+        // Force-Reschedule alongside optional support ticket resolution note resolves linked ticket atomically
         $this->actingAs($admin)->post('/admin/appointments/'.$appt->id.'/intervene', [
             'action' => 'force_reschedule',
             'appointment_date' => $saturdayDate,
             'time_window' => 'Morning (10AM-1PM)',
+            'support_ticket_id' => $ticket->id,
+            'admin_resolution_note' => 'Reassigned to Dr. Vet B and rescheduled to Saturday Morning with deposit carried forward.',
         ])->assertRedirect(route('admin.tickets.index'));
 
         $appt->refresh();
@@ -608,24 +610,25 @@ class SupportTicketsAndAdminGovernanceTest extends TestCase
         $this->assertSame('Morning (10AM-1PM)', $appt->time_window);
         $this->assertSame('paid', $invoice->fresh()->payment_status);
 
-        // Admin resolves ticket with resolution note; Pet Parent sees it
-        $this->actingAs($admin)
-            ->post('/admin/tickets/'.$ticket->id.'/resolve', [
-                'status' => 'resolved',
-                'admin_resolution_note' => 'Reassigned to Dr. Vet B and rescheduled to Saturday Morning with deposit carried forward.',
-            ])
-            ->assertRedirect(route('admin.tickets.index'));
-
         $this->assertDatabaseHas('support_tickets', [
             'id' => $ticket->id,
             'status' => 'resolved',
+            'admin_resolution_note' => 'Reassigned to Dr. Vet B and rescheduled to Saturday Morning with deposit carried forward.',
         ]);
+
+        // Separate resolve endpoint also updates status and resolution note cleanly
+        $this->actingAs($admin)
+            ->post('/admin/tickets/'.$ticket->id.'/resolve', [
+                'status' => 'resolved',
+                'admin_resolution_note' => 'Confirmed with Pet Parent: reassigned to Dr. Vet B and moved to Saturday Morning.',
+            ])
+            ->assertRedirect(route('admin.tickets.index'));
 
         $this->actingAs($owner)
             ->get('/owner/tickets')
             ->assertOk()
             ->assertSee('Resolved')
-            ->assertSee('Reassigned to Dr. Vet B and rescheduled to Saturday Morning');
+            ->assertSee('Confirmed with Pet Parent: reassigned to Dr. Vet B and moved to Saturday Morning.');
     }
 
     public function test_admin_cancel_and_refund_intervention_marks_refunded_releases_promo_redemption_and_updates_net_deposits(): void

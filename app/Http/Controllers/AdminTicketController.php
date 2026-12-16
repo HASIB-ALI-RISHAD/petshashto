@@ -88,6 +88,8 @@ class AdminTicketController extends Controller
     {
         $validated = $request->validate([
             'action' => ['required', 'string', Rule::in(PetshashtoTaxonomy::ADMIN_INTERVENTION_ACTIONS)],
+            'support_ticket_id' => ['nullable', 'integer', 'exists:support_tickets,id'],
+            'admin_resolution_note' => ['nullable', 'string', 'min:3', 'max:2000'],
         ]);
 
         $action = $validated['action'];
@@ -111,7 +113,7 @@ class AdminTicketController extends Controller
             'time_window' => ['nullable', 'string', 'max:60'],
         ]);
 
-        $targetVetName = DB::transaction(function () use ($appointment, $validated): string {
+        $targetVetName = DB::transaction(function () use ($request, $appointment, $validated): string {
             $targetVet = VetProfile::query()
                 ->with(['user', 'acceptedSpecies'])
                 ->whereKey((int) $validated['target_vet_profile_id'])
@@ -162,13 +164,15 @@ class AdminTicketController extends Controller
                 ? $validated['time_window']
                 : $lockedAppointment->time_window;
 
-            $this->assertTargetWindowAvailable($targetVet, $targetDate, $targetWindow, $lockedAppointment->id);
+            $targetVet->assertScheduleWindowAvailable($targetDate, $targetWindow, $lockedAppointment->id);
 
             $lockedAppointment->update([
                 'vet_id' => $targetVet->user_id,
                 'appointment_date' => $targetDate->toDateString(),
                 'time_window' => $targetWindow,
             ]);
+
+            $this->applyOptionalTicketResolution($request, $lockedAppointment);
 
             return $targetVet->user->name;
         });
@@ -187,7 +191,7 @@ class AdminTicketController extends Controller
 
         $targetDate = Carbon::createFromFormat('Y-m-d', $validated['appointment_date'])->startOfDay();
 
-        DB::transaction(function () use ($appointment, $targetDate, $validated): void {
+        DB::transaction(function () use ($request, $appointment, $targetDate, $validated): void {
             $vetProfile = VetProfile::query()
                 ->where('user_id', $appointment->vet_id)
                 ->lockForUpdate()
@@ -204,52 +208,19 @@ class AdminTicketController extends Controller
                 ]);
             }
 
-            $this->assertTargetWindowAvailable($vetProfile, $targetDate, $validated['time_window'], $lockedAppointment->id);
+            $vetProfile->assertScheduleWindowAvailable($targetDate, $validated['time_window'], $lockedAppointment->id);
 
             $lockedAppointment->update([
                 'appointment_date' => $targetDate->toDateString(),
                 'time_window' => $validated['time_window'],
             ]);
+
+            $this->applyOptionalTicketResolution($request, $lockedAppointment);
         });
 
         return redirect()
             ->route('admin.tickets.index')
             ->with('success', "Appointment {$appointment->booking_code} force-rescheduled; paid Booking Deposit carried forward.");
-    }
-
-    private function assertTargetWindowAvailable(
-        VetProfile $vetProfile,
-        Carbon $targetDate,
-        string $timeWindow,
-        int $excludeAppointmentId,
-    ): void {
-        $today = now()->startOfDay();
-        $maxDate = $today->copy()->addDays(PetshashtoTaxonomy::BOOKING_HORIZON_DAYS);
-
-        if ($targetDate->lessThan($today) || $targetDate->greaterThan($maxDate)) {
-            throw ValidationException::withMessages([
-                'appointment_date' => 'Target date must be between today and 30 days ahead.',
-            ]);
-        }
-
-        if (! $vetProfile->isWorkingOnDate($targetDate)) {
-            throw ValidationException::withMessages([
-                'appointment_date' => 'Target Clinic is closed on '.$targetDate->format('l').'.',
-            ]);
-        }
-
-        if (! in_array($timeWindow, $vetProfile->timeWindowsList(), true)) {
-            throw ValidationException::withMessages([
-                'time_window' => 'Selected Time Window is not configured on this Clinic schedule.',
-            ]);
-        }
-
-        $bookedCount = $vetProfile->bookedSlotsCountFor($targetDate, $timeWindow, $excludeAppointmentId);
-        if ($bookedCount >= (int) $vetProfile->slots_per_window) {
-            throw ValidationException::withMessages([
-                'time_window' => 'Selected Time Window is already FULL on that date.',
-            ]);
-        }
     }
 
     private function handleCancelRefund(Request $request, Appointment $appointment): RedirectResponse
@@ -258,7 +229,7 @@ class AdminTicketController extends Controller
             'cancellation_reason' => ['required', 'string', 'min:3', 'max:255'],
         ]);
 
-        DB::transaction(function () use ($appointment, $validated): void {
+        DB::transaction(function () use ($request, $appointment, $validated): void {
             $lockedAppointment = Appointment::query()
                 ->with(['invoice', 'promoCodeRedemption'])
                 ->whereKey($appointment->id)
@@ -272,10 +243,35 @@ class AdminTicketController extends Controller
             }
 
             $lockedAppointment->cancelAndRefund('admin', $validated['cancellation_reason']);
+            $this->applyOptionalTicketResolution($request, $lockedAppointment);
         });
 
         return redirect()
             ->route('admin.tickets.index')
             ->with('success', "Appointment {$appointment->booking_code} cancelled by Admin Intervention; Invoice marked refunded and Promo Code eligibility restored.");
+    }
+
+    private function applyOptionalTicketResolution(Request $request, Appointment $lockedAppointment): void
+    {
+        $ticketId = $request->input('support_ticket_id');
+        $note = trim((string) $request->input('admin_resolution_note', ''));
+
+        if (empty($ticketId) || $note === '') {
+            return;
+        }
+
+        $ticket = SupportTicket::query()
+            ->whereKey((int) $ticketId)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $ticket || (int) $ticket->appointment_id !== (int) $lockedAppointment->id) {
+            return;
+        }
+
+        $ticket->update([
+            'status' => 'resolved',
+            'admin_resolution_note' => $note,
+        ]);
     }
 }

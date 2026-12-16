@@ -126,7 +126,7 @@ class GeminiVetService
 
         $systemPrompt = implode("\n", [
             'You are the Petshashto Veterinary Safety & Preventive Advisor for Bangladesh households.',
-            'Ground every response in the pet species, weight, age, and recorded allergies.',
+            'Ground every response in the pet species and recorded allergies without referencing a specific pet name or body weight.',
             'Never mention legacy regulatory acronyms (BVC) or use the word chamber; always refer to Clinics.',
             'Respond ONLY as a JSON object with keys:',
             '- verdict_badge: one of "TOXIC / DANGER", "CAUTION", "SAFE", "ESSENTIAL VACCINE"',
@@ -137,13 +137,9 @@ class GeminiVetService
         ]);
 
         $userPrompt = sprintf(
-            "Topic: %s\nPet: %s (%s, %s, %s kg, %d months old)\nRecorded Allergies: %s\nHousehold Query: %s",
+            "Topic: %s\nSpecies: %s\nRecorded Allergies: %s\nHousehold Query: %s",
             $topicLabel,
-            $pet->name,
             $pet->species,
-            $pet->breed,
-            $pet->weight_kg,
-            (int) $pet->age_months,
             $pet->allergies ?: 'None recorded',
             trim($query)
         );
@@ -151,7 +147,7 @@ class GeminiVetService
         $raw = $this->callGeminiJson($systemPrompt, $userPrompt);
         $result = $raw !== null ? $this->normalizeAdvisorPayload($raw, 'gemini') : null;
         if ($result === null) {
-            $result = $this->fallbackAdvisor($pet, $topic, $query);
+            return $this->fallbackAdvisor($pet, $topic, $query);
         }
 
         Cache::put($cacheKey, $result, now()->addDays(PetshashtoTaxonomy::AI_ADVISOR_CACHE_DAYS));
@@ -235,7 +231,7 @@ class GeminiVetService
         $raw = $this->callGeminiJson($systemPrompt, $userPrompt);
         $result = $raw !== null ? $this->normalizeCopilotPayload($raw, 'gemini') : null;
         if ($result === null) {
-            $result = $this->fallbackCopilot($appointment, $normNotes, $recordedWeightKg, $temperatureC);
+            return $this->fallbackCopilot($appointment, $normNotes, $recordedWeightKg, $temperatureC);
         }
 
         Cache::put($cacheKey, $result, now()->addHours(24));
@@ -551,7 +547,7 @@ class GeminiVetService
             $schedule = match ($species) {
                 'Cat' => [
                     'headline' => 'Bangladesh Feline Core Vaccination & Deworming Schedule',
-                    'explanation' => "For {$pet->name} (Cat, {$pet->age_months} months), Bangladesh Veterinarians prioritize FVRCP (Tricat Trio) starting at 8–9 weeks with boosters at 12–16 weeks, followed by annual Rabies and FVRCP boosters plus quarterly feline deworming.",
+                    'explanation' => 'For Cat patients, Bangladesh Veterinarians prioritize FVRCP (Tricat Trio) starting at 8–9 weeks with boosters at 12–16 weeks, followed by annual Rabies and FVRCP boosters plus quarterly feline deworming.',
                     'guidance' => [
                         'FVRCP (Cat Flu & Panleukopenia): Initial 2–3 kitten doses 3–4 weeks apart, then annual booster.',
                         'Anti-Rabies Vaccine: Single dose from 12–16 weeks of age, then yearly booster at a Clinic.',
@@ -560,7 +556,7 @@ class GeminiVetService
                 ],
                 'Dog' => [
                     'headline' => 'Bangladesh Canine Core Vaccination & Deworming Schedule',
-                    'explanation' => "For {$pet->name} (Dog, {$pet->age_months} months), core protection in Bangladesh covers DHPPiL (Distemper, Parvo, Hepatitis, Parainfluenza, Leptospirosis) plus Rabies, with strict anti-parasite control during monsoon humidity.",
+                    'explanation' => 'For Dog patients, core protection in Bangladesh covers DHPPiL (Distemper, Parvo, Hepatitis, Parainfluenza, Leptospirosis) plus Rabies, with strict anti-parasite control during monsoon humidity.',
                     'guidance' => [
                         'DHPPiL: Puppy series at 6–8, 10–12, and 14–16 weeks, then yearly booster.',
                         'Anti-Rabies Vaccine: From 12 weeks onward with strict annual booster renewal.',
@@ -569,7 +565,7 @@ class GeminiVetService
                 ],
                 'Rabbit/Exotic' => [
                     'headline' => 'Bangladesh Rabbit & Exotic Preventive Care Guidance',
-                    'explanation' => "For {$pet->name} (Rabbit/Exotic, {$pet->age_months} months), focus preventive care at a Clinic on dental molar checks, GI motility support (unlimited hay), nail care, and safe ectoparasite screening.",
+                    'explanation' => 'For Rabbit/Exotic patients, focus preventive care at a Clinic on dental molar checks, GI motility support (unlimited hay), nail care, and safe ectoparasite screening.',
                     'guidance' => [
                         'Schedule 6-monthly Clinic dental & GI wellness checks.',
                         'Provide unlimited dry grass/timothy hay and fresh water daily to prevent GI stasis and molar spurs.',
@@ -578,7 +574,7 @@ class GeminiVetService
                 ],
                 default => [
                     'headline' => 'Bangladesh Avian Wellness & Biosecurity Schedule',
-                    'explanation' => "For {$pet->name} (Bird, {$pet->age_months} months), Bangladesh avian Veterinarians recommend semi-annual beak/feather weight exams, quarantine for new cage mates, and clean vitamin/mineral supplementation.",
+                    'explanation' => 'For Bird patients, Bangladesh avian Veterinarians recommend semi-annual beak/feather weight exams, quarantine for new cage mates, and clean vitamin/mineral supplementation.',
                     'guidance' => [
                         'Book 6-monthly avian weight and feather checkups at an exotic-capable Clinic.',
                         'Quarantine any newly acquired birds for at least 30 days in a separate room.',
@@ -606,8 +602,8 @@ class GeminiVetService
                 if (str_contains($normQuery, $token)) {
                     return [
                         'verdict_badge' => 'TOXIC / DANGER',
-                        'title' => $this->sanitizeClinicalText("Recorded Allergen Alert for {$pet->name}: {$pet->allergies}"),
-                        'species_explanation' => $this->sanitizeClinicalText("Your query matches {$pet->name}'s documented Pet Passport allergy ({$pet->allergies}). Do not administer or feed this item under any circumstance."),
+                        'title' => $this->sanitizeClinicalText("Recorded Allergen Alert ({$species}): {$pet->allergies}"),
+                        'species_explanation' => $this->sanitizeClinicalText("Your query matches a documented Pet Passport allergy ({$pet->allergies}) for this {$species}. Do not administer or feed this item under any circumstance."),
                         'safe_guidance' => [
                             'Check every Clinic Digital Prescription and food ingredient label against recorded allergies.',
                             'Ask an attending Veterinarian for a safe alternative medication class.',
@@ -648,7 +644,7 @@ class GeminiVetService
         } elseif ($this->containsAny($normQuery, $safeTokens)) {
             $verdict = 'SAFE';
             $title = $this->sanitizeClinicalText("Generally Safe in Plain Moderation ({$species})");
-            $explanation = "Plain, unseasoned {$query} (free of salt, onion, garlic, oil, or chili spices) is generally safe for healthy {$species} households in small portions appropriate for {$pet->weight_kg} kg body weight.";
+            $explanation = "Plain, unseasoned {$query} (free of salt, onion, garlic, oil, or chili spices) is generally safe for healthy {$species} households in small portions appropriate for body weight.";
             $guidance = [
                 'Serve plain, well-cooked (for meats/fish) and boneless without oil, onion, garlic, or Bangladeshi masala.',
                 'Introduce new foods gradually (under 10% of daily calories) and ensure no conflict with allergies.',
@@ -663,7 +659,7 @@ class GeminiVetService
                 : "Offline safety verification could not confirm zero risk for \"{$query}\" in {$species} patients; treat unverified human foods, plants, or human medicines with strict caution.";
             $guidance = [
                 'Avoid giving unverified human tablets, spiced table scraps, milk, or sharp bones.',
-                "Cross-check any supplement against {$pet->name}'s species ({$species}) and weight ({$pet->weight_kg} kg).",
+                "Cross-check any supplement against your pet's species ({$species}) and current weight.",
             ];
             $emergency = 'Contact a Veterinarian via Tele-Vet or In-Clinic visit before offering unfamiliar items.';
         }

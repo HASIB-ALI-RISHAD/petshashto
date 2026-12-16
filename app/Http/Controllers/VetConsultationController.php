@@ -91,14 +91,6 @@ class VetConsultationController extends Controller
         ]);
 
         $targetDate = Carbon::createFromFormat('Y-m-d', $validated['appointment_date'])->startOfDay();
-        $today = now()->startOfDay();
-        $maxDate = $today->copy()->addDays(PetshashtoTaxonomy::BOOKING_HORIZON_DAYS);
-
-        if ($targetDate->lessThan($today) || $targetDate->greaterThan($maxDate)) {
-            throw ValidationException::withMessages([
-                'appointment_date' => 'Rescheduled date must be between today and 30 days ahead.',
-            ]);
-        }
 
         DB::transaction(function () use ($appointment, $targetDate, $validated): void {
             $vetProfile = VetProfile::query()
@@ -117,24 +109,7 @@ class VetConsultationController extends Controller
                 ]);
             }
 
-            if (! $vetProfile->isWorkingOnDate($targetDate)) {
-                throw ValidationException::withMessages([
-                    'appointment_date' => 'Your Clinic is closed on '.$targetDate->format('l').'. Choose a working day.',
-                ]);
-            }
-
-            if (! in_array($validated['time_window'], $vetProfile->timeWindowsList(), true)) {
-                throw ValidationException::withMessages([
-                    'time_window' => 'Selected Time Window is not in your Clinic schedule.',
-                ]);
-            }
-
-            $bookedCount = $vetProfile->bookedSlotsCountFor($targetDate, $validated['time_window'], $lockedAppointment->id);
-            if ($bookedCount >= (int) $vetProfile->slots_per_window) {
-                throw ValidationException::withMessages([
-                    'time_window' => 'Selected Time Window is already FULL on that date.',
-                ]);
-            }
+            $vetProfile->assertScheduleWindowAvailable($targetDate, $validated['time_window'], $lockedAppointment->id);
 
             $lockedAppointment->update([
                 'appointment_date' => $targetDate->toDateString(),
@@ -284,6 +259,7 @@ class VetConsultationController extends Controller
     public function amend(Request $request, MedicalRecord $record): RedirectResponse
     {
         abort_unless((int) $record->vet_id === (int) Auth::id(), 403, 'You are not the attending Veterinarian for this Digital Prescription.');
+        abort_unless($record->isAmendable(), 403, 'The 24-hour post-sign amendment window for this Digital Prescription has closed.');
 
         $payload = $this->validateClinicalPayload($request, false);
 

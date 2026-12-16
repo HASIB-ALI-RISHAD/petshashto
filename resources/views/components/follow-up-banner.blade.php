@@ -29,7 +29,7 @@
                 <div class="small ps-muted mt-1">
                     Recommended Follow-Up Date: <strong>{{ $reminder['follow_up_date']->format('D, d M Y') }}</strong>
                     @if(! $reminder['vet_available'])
-                        · <span style="color:var(--ps-crimson);">This Veterinarian is currently unavailable for new bookings.</span>
+                        · <span style="color:var(--ps-crimson);">This Veterinarian is currently unavailable for new Appointments.</span>
                     @endif
                 </div>
             </div>

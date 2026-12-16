@@ -6,6 +6,7 @@ use App\Models\PromoCode;
 use App\Support\PetshashtoTaxonomy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -77,14 +78,24 @@ class AdminPromoCodeController extends Controller
 
     public function destroy(PromoCode $promo): RedirectResponse
     {
-        if ($promo->redemptions()->exists()) {
+        $code = $promo->code;
+
+        $deleted = DB::transaction(function () use ($promo): bool {
+            $lockedPromo = PromoCode::query()->whereKey($promo->id)->lockForUpdate()->firstOrFail();
+            if ($lockedPromo->redemptions()->exists()) {
+                return false;
+            }
+
+            $lockedPromo->delete();
+
+            return true;
+        });
+
+        if (! $deleted) {
             return redirect()
                 ->route('admin.promos.index')
-                ->with('error', "Promo Code {$promo->code} has existing redemptions and cannot be deleted. Deactivate it instead.");
+                ->with('error', "Promo Code {$code} has existing redemptions and cannot be deleted. Deactivate it instead.");
         }
-
-        $code = $promo->code;
-        $promo->delete();
 
         return redirect()
             ->route('admin.promos.index')

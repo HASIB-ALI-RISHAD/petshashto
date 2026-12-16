@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class VetProfile extends Model
 {
@@ -346,6 +347,45 @@ class VetProfile extends Model
     public function bookedSlotsCountFor(Carbon $date, string $timeWindow, ?int $excludeAppointmentId = null): int
     {
         return $this->activeSlotCountsForDate($date, $excludeAppointmentId)[$timeWindow] ?? 0;
+    }
+
+    /**
+     * Validate that the target date lies within the 30-day booking horizon, falls on a working day,
+     * belongs to configured Time Windows, and still has open slot capacity.
+     */
+    public function assertScheduleWindowAvailable(
+        Carbon $targetDate,
+        string $timeWindow,
+        ?int $excludeAppointmentId = null,
+    ): void {
+        $normalizedDate = $targetDate->copy()->startOfDay();
+        $today = now()->startOfDay();
+        $maxDate = $today->copy()->addDays(PetshashtoTaxonomy::BOOKING_HORIZON_DAYS);
+
+        if ($normalizedDate->lessThan($today) || $normalizedDate->greaterThan($maxDate)) {
+            throw ValidationException::withMessages([
+                'appointment_date' => 'Target date must be between today and 30 days ahead.',
+            ]);
+        }
+
+        if (! $this->isWorkingOnDate($normalizedDate)) {
+            throw ValidationException::withMessages([
+                'appointment_date' => 'The Clinic is closed on '.$normalizedDate->format('l').'. Please select a working day.',
+            ]);
+        }
+
+        if (! in_array($timeWindow, $this->timeWindowsList(), true)) {
+            throw ValidationException::withMessages([
+                'time_window' => 'Selected Time Window is not configured for this Veterinarian.',
+            ]);
+        }
+
+        $bookedCount = $this->bookedSlotsCountFor($normalizedDate, $timeWindow, $excludeAppointmentId);
+        if ($bookedCount >= (int) $this->slots_per_window) {
+            throw ValidationException::withMessages([
+                'time_window' => 'Selected Time Window is already FULL on that date.',
+            ]);
+        }
     }
 
     /**

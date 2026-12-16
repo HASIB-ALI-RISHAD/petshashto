@@ -55,7 +55,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
             <div>
                 <h2 class="ps-serif fs-2 mb-0">Available Veterinarians</h2>
-                <div class="small ps-muted">{{ $vets->count() }} verified listing{{ $vets->count() === 1 ? '' : 's' }} accepting bookings across Bangladesh</div>
+                <div class="small ps-muted">{{ $vets->count() }} verified listing{{ $vets->count() === 1 ? '' : 's' }} accepting Appointments across Bangladesh</div>
             </div>
             @if($filters['district'] !== '' || $filters['thana_area'] !== '' || $filters['species'] !== '' || $filters['mode'] !== '' || $filters['service'] !== '' || $filters['q'] !== '' || $filters['sort'] !== 'rating')
                 <a href="{{ route('home') }}#directory" class="btn btn-sm ps-btn-outline">Reset Filters</a>

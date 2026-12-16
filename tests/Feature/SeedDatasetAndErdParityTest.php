@@ -164,4 +164,17 @@ class SeedDatasetAndErdParityTest extends TestCase
         $this->assertStringContainsString('Ref: support_tickets.user_id > users.id [delete: restrict]', $dbml);
         $this->assertStringContainsString('Ref: support_tickets.appointment_id > appointments.id [delete: set null]', $dbml);
     }
+
+    public function test_seeder_keeps_bella_appointment_date_consistent_with_vet_signed_at_before_10am(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-16 02:00:00'));
+
+        $this->seed(DatabaseSeeder::class);
+
+        $bellaAppt = Appointment::where('booking_code', 'PS-BELA01')->firstOrFail();
+        $bellaRecord = $bellaAppt->medicalRecord;
+
+        $this->assertNotNull($bellaRecord);
+        $this->assertSame($bellaRecord->vet_signed_at->toDateString(), $bellaAppt->appointment_date->toDateString());
+    }
 }

@@ -548,7 +548,7 @@ class DatabaseSeeder extends Seeder
             'recorded_weight_kg' => 3.70,
             'temperature_c' => 38.5,
             'shorthand_notes' => 'Mild feline chin comedones; switch plastic bowls to ceramic.',
-            'soap_subjective' => 'Owner noticed black specks on Milo chin over 4 days.',
+            'soap_subjective' => 'Pet Parent noticed black specks on Milo chin over 4 days.',
             'soap_objective' => 'Mild chin folliculitis without deep pyoderma; normal vitals.',
             'soap_assessment' => 'Uncomplicated feline chin acne.',
             'soap_plan' => 'Topical chlorhexidine wipe BD x 5 days; avoid beta-lactams.',
@@ -786,6 +786,8 @@ class DatabaseSeeder extends Seeder
             'payment_status' => 'paid',
         ]);
 
+        $bellaSignedAt = now()->subHours(10);
+
         $bellaCompletedAppt = Appointment::create([
             'booking_code' => 'PS-BELA01',
             'pet_id' => $bella->id,
@@ -793,7 +795,7 @@ class DatabaseSeeder extends Seeder
             'vet_id' => $mahmudProfile->user_id,
             'consult_mode' => 'clinic',
             'visit_reason' => 'Sudden Illness',
-            'appointment_date' => now()->toDateString(),
+            'appointment_date' => $bellaSignedAt->toDateString(),
             'time_window' => 'Evening (5PM-9PM)',
             'symptoms' => 'Mild sneezing and watery left eye.',
             'triage_level' => 'URGENT',
@@ -840,7 +842,7 @@ class DatabaseSeeder extends Seeder
             'care_plan_red_flags' => ['Open-mouth breathing', 'Refusal of water > 12h'],
             'ai_source' => null,
             'follow_up_date' => now()->addDays(3)->toDateString(),
-            'vet_signed_at' => now()->subHours(10),
+            'vet_signed_at' => $bellaSignedAt,
             'amended_at' => null,
         ]);
         $bellaRecord->syncCarePlanTasks([
