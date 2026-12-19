@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\CarePlanCheckoff;
 use App\Models\CarePlanTask;
 use App\Models\MedicalRecord;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -25,8 +27,10 @@ class OwnerCarePlanController extends Controller
             ->sortByDesc(fn (MedicalRecord $record): int => $record->isCarePlanRunningToday() ? 1 : 0)
             ->values();
 
-        $requestedRecordId = (int) $request->query('record', 0);
-        $requestedDay = (int) $request->query('day', 0);
+        $rawRecord = $request->query('record', 0);
+        $rawDay = $request->query('day', 0);
+        $requestedRecordId = is_scalar($rawRecord) ? (int) $rawRecord : 0;
+        $requestedDay = is_scalar($rawDay) ? (int) $rawDay : 0;
 
         $activeDays = [];
         foreach ($records as $record) {
@@ -58,27 +62,76 @@ class OwnerCarePlanController extends Controller
         ]);
         $dayNumber = (int) $validated['day_number'];
 
-        $checked = DB::transaction(function () use ($task, $dayNumber): bool {
-            $existing = CarePlanCheckoff::query()
-                ->where('care_plan_task_id', $task->id)
-                ->where('day_number', $dayNumber)
-                ->lockForUpdate()
-                ->first();
+        $maxAttempts = 4;
+        $checked = false;
 
-            if ($existing) {
-                $existing->delete();
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                $checked = DB::transaction(function () use ($task, $dayNumber): bool {
+                    $existing = CarePlanCheckoff::query()
+                        ->where('care_plan_task_id', $task->id)
+                        ->where('day_number', $dayNumber)
+                        ->lockForUpdate()
+                        ->first();
 
-                return false;
+                    if ($existing) {
+                        $existing->delete();
+
+                        return false;
+                    }
+
+                    try {
+                        CarePlanCheckoff::create([
+                            'care_plan_task_id' => $task->id,
+                            'day_number' => $dayNumber,
+                            'completed_at' => now(),
+                        ]);
+
+                        return true;
+                    } catch (UniqueConstraintViolationException) {
+                        return CarePlanCheckoff::query()
+                            ->where('care_plan_task_id', $task->id)
+                            ->where('day_number', $dayNumber)
+                            ->lockForUpdate()
+                            ->exists();
+                    } catch (QueryException $e) {
+                        if ($this->isUniqueConstraintException($e)) {
+                            return CarePlanCheckoff::query()
+                                ->where('care_plan_task_id', $task->id)
+                                ->where('day_number', $dayNumber)
+                                ->lockForUpdate()
+                                ->exists();
+                        }
+
+                        throw $e;
+                    }
+                });
+
+                break;
+            } catch (UniqueConstraintViolationException) {
+                $checked = CarePlanCheckoff::query()
+                    ->where('care_plan_task_id', $task->id)
+                    ->where('day_number', $dayNumber)
+                    ->exists();
+                break;
+            } catch (QueryException $e) {
+                if ($this->isUniqueConstraintException($e)) {
+                    $checked = CarePlanCheckoff::query()
+                        ->where('care_plan_task_id', $task->id)
+                        ->where('day_number', $dayNumber)
+                        ->exists();
+                    break;
+                }
+
+                if ($this->isTransientLockException($e) && $attempt < $maxAttempts) {
+                    usleep(10_000 * $attempt);
+
+                    continue;
+                }
+
+                throw $e;
             }
-
-            CarePlanCheckoff::create([
-                'care_plan_task_id' => $task->id,
-                'day_number' => $dayNumber,
-                'completed_at' => now(),
-            ]);
-
-            return true;
-        });
+        }
 
         $record->load('carePlanTasks.checkoffs');
         $progress = $record->carePlanDayProgress($dayNumber);
@@ -92,5 +145,31 @@ class OwnerCarePlanController extends Controller
             'total_count' => $progress['total'],
             'progress_percent' => $progress['percent'],
         ]);
+    }
+
+    private function isUniqueConstraintException(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        $message = strtolower($e->getMessage());
+
+        return $sqlState === '23000'
+            || in_array($driverCode, [19, 1062, 2067], true)
+            || str_contains($message, 'unique constraint')
+            || str_contains($message, 'duplicate entry');
+    }
+
+    private function isTransientLockException(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        $message = strtolower($e->getMessage());
+
+        return $sqlState === '40001'
+            || in_array($driverCode, [5, 6, 1205, 1213], true)
+            || str_contains($message, 'database is locked')
+            || str_contains($message, 'database table is locked')
+            || str_contains($message, 'deadlock')
+            || str_contains($message, 'lock wait timeout');
     }
 }

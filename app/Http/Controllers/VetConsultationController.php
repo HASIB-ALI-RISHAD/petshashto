@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Appointment;
 use App\Models\MedicalRecord;
+use App\Models\Pet;
 use App\Models\PreventiveRecord;
 use App\Models\VetProfile;
 use App\Services\GeminiVetService;
@@ -37,7 +38,8 @@ class VetConsultationController extends Controller
         $record = $appointment->medicalRecord;
         $vetProfile = Auth::user()->vetProfile;
 
-        $timelineFilter = $pet::normalizeTimelineFilter($request->query('timeline'));
+        $rawTimeline = $request->query('timeline');
+        $timelineFilter = Pet::normalizeTimelineFilter(is_string($rawTimeline) ? $rawTimeline : null);
         $timelineEntries = $pet->unifiedMedicalTimeline($timelineFilter);
 
         return view('vet.consultation', [
@@ -389,14 +391,15 @@ class VetConsultationController extends Controller
         if ($allowPreventiveLog) {
             $rules['preventive_item_name'] = ['nullable', 'string', 'max:120'];
             $rules['preventive_care_type'] = ['nullable', 'required_with:preventive_item_name', 'string', Rule::in(PetshashtoTaxonomy::PREVENTIVE_CARE_TYPES)];
-            $rules['preventive_next_due_date'] = ['nullable', 'required_with:preventive_item_name', 'date_format:Y-m-d'];
+            $rules['preventive_next_due_date'] = ['nullable', 'required_with:preventive_item_name', 'date_format:Y-m-d', 'after_or_equal:today'];
             $rules['preventive_batch_no'] = ['nullable', 'string', 'max:60'];
         }
 
         $validated = $request->validate($rules);
 
+        $rawRxItems = $request->input('rx_items', []);
         $rxItems = [];
-        foreach ($request->input('rx_items', []) as $index => $row) {
+        foreach (is_array($rawRxItems) ? $rawRxItems : [] as $index => $row) {
             if (! is_array($row)) {
                 continue;
             }
@@ -425,8 +428,9 @@ class VetConsultationController extends Controller
             ];
         }
 
+        $rawTasks = $request->input('tasks', []);
         $tasks = [];
-        foreach ($request->input('tasks', []) as $row) {
+        foreach (is_array($rawTasks) ? $rawTasks : [] as $row) {
             if (! is_array($row)) {
                 continue;
             }
@@ -445,9 +449,10 @@ class VetConsultationController extends Controller
             ];
         }
 
+        $rawRedFlags = $request->input('care_plan_red_flags', []);
         $redFlags = array_values(array_filter(array_map(
             fn ($item): string => trim((string) $item),
-            $request->input('care_plan_red_flags', [])
+            is_array($rawRedFlags) ? $rawRedFlags : []
         ), fn (string $val): bool => $val !== ''));
 
         $preventive = null;

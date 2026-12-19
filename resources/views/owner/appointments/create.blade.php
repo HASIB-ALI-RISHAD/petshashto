@@ -229,6 +229,15 @@
     </div>
 
     <div class="col-lg-4">
+        @php
+            $initialMode = old('consult_mode', $defaultMode);
+            if (! in_array($initialMode, $offeredModes, true)) {
+                $initialMode = $defaultMode;
+            }
+            $initialOnlineFee = $initialMode === 'online' ? (int) $vet->online_fee : 0;
+            $initialPaidOnline = $bookingDeposit + $initialOnlineFee;
+            $initialDueVisit = $initialMode === 'online' ? 0 : $vet->feeForMode($initialMode);
+        @endphp
         <div class="ps-frame p-4 mb-3">
             <h2 class="ps-serif fs-4 mb-2">Fee Split Summary</h2>
             <div class="small ps-muted mb-3">0% platform commission on Veterinarian consultation fees.</div>
@@ -243,14 +252,14 @@
                     <span id="summary-promo-label">Promo Discount</span>
                     <span id="summary-promo-amount">−৳0</span>
                 </div>
-                <div class="d-flex justify-content-between small" id="summary-online-fee-row" style="display:none !important;">
+                <div class="d-flex justify-content-between small" id="summary-online-fee-row" @if($initialMode !== 'online') style="display:none !important;" @endif>
                     <span>Tele-Vet Consultation Fee</span>
-                    <span id="summary-online-fee">৳0</span>
+                    <span id="summary-online-fee">৳{{ $initialOnlineFee }}</span>
                 </div>
                 <hr class="my-2" style="border-color:rgba(20,49,41,0.16);">
                 <div class="d-flex justify-content-between fw-bold" style="color:var(--ps-pine);">
                     <span>Total Paid Online</span>
-                    <span id="summary-paid-online">৳{{ $bookingDeposit }}</span>
+                    <span id="summary-paid-online">৳{{ $initialPaidOnline }}</span>
                 </div>
             </div>
 
@@ -258,7 +267,7 @@
                 <div class="small fw-bold text-uppercase ps-muted mb-1">Due at Visit</div>
                 <div class="d-flex justify-content-between fw-bold">
                     <span>Veterinarian Fee</span>
-                    <span id="summary-due-visit">৳{{ $vet->feeForMode($defaultMode) }}</span>
+                    <span id="summary-due-visit">{{ $initialMode === 'online' ? '৳0 (Pre-paid)' : '৳'.$initialDueVisit }}</span>
                 </div>
             </div>
         </div>
@@ -285,6 +294,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const vetProfileId = @json($vet->id);
     const availabilityUrl = @json(route('vets.availability', $vet));
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const escapeHtml = window.petshashtoEscapeHtml || function (val) {
+        const div = document.createElement('div');
+        div.textContent = String(val ?? '');
+        return div.innerHTML;
+    };
 
     const petSelect = document.getElementById('booking-pet');
     const mismatchAlert = document.getElementById('species-mismatch-alert');
@@ -341,14 +355,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const formattedOnline = onlineTotal === 0 ? '৳0 — Promo Waived' : '৳' + onlineTotal;
         if (mode === 'online') {
-            onlineFeeRow.style.removeProperty('display');
-            onlineFeeVal.textContent = '৳' + fee;
-            paidOnline.textContent = formattedOnline;
-            dueVisit.textContent = '৳0 (Pre-paid)';
+            if (onlineFeeRow) onlineFeeRow.style.removeProperty('display');
+            if (onlineFeeVal) onlineFeeVal.textContent = '৳' + fee;
+            if (paidOnline) paidOnline.textContent = formattedOnline;
+            if (dueVisit) dueVisit.textContent = '৳0 (Pre-paid)';
         } else {
-            onlineFeeRow.style.setProperty('display', 'none', 'important');
-            paidOnline.textContent = formattedOnline;
-            dueVisit.textContent = '৳' + fee;
+            if (onlineFeeRow) onlineFeeRow.style.setProperty('display', 'none', 'important');
+            if (paidOnline) paidOnline.textContent = formattedOnline;
+            if (dueVisit) dueVisit.textContent = '৳' + fee;
         }
 
         const isWaived = onlineTotal === 0;
@@ -432,14 +446,14 @@ document.addEventListener('DOMContentLoaded', function () {
             });
             const payload = await response.json();
             if (!response.ok) {
-                availabilityStatus.innerHTML = '<span class="fw-semibold" style="color:var(--ps-crimson);">' + (payload.message || 'Invalid date selected.') + '</span>';
+                availabilityStatus.innerHTML = '<span class="fw-semibold" style="color:var(--ps-crimson);">' + escapeHtml(payload.message || 'Invalid date selected.') + '</span>';
                 windowsContainer.innerHTML = '';
                 return;
             }
 
             availabilityStatus.innerHTML = payload.open_weekday
-                ? 'Showing live remaining slots for ' + payload.date + ' (' + payload.weekday + ').'
-                : '<span class="fw-semibold" style="color:var(--ps-crimson);">Clinic closed on ' + payload.weekday + '. Please choose another date.</span>';
+                ? 'Showing live remaining slots for ' + escapeHtml(payload.date || '') + ' (' + escapeHtml(payload.weekday || '') + ').'
+                : '<span class="fw-semibold" style="color:var(--ps-crimson);">Clinic closed on ' + escapeHtml(payload.weekday || '') + '. Please choose another date.</span>';
 
             windowsContainer.innerHTML = '';
             let pickedFirst = false;
@@ -519,7 +533,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const triageBox = document.getElementById('triage-preview-box');
     const reasonSelect = document.getElementById('booking-visit-reason');
     const symptomsInput = document.getElementById('booking-symptoms');
-    const escapeHtml = window.petshashtoEscapeHtml;
 
     if (previewTriageBtn && triageBox) {
         previewTriageBtn.addEventListener('click', async function () {

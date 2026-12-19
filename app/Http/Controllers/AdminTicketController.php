@@ -18,7 +18,8 @@ class AdminTicketController extends Controller
 {
     public function index(Request $request): View
     {
-        $statusFilter = (string) $request->query('status', 'all');
+        $rawStatus = $request->query('status', 'all');
+        $statusFilter = is_string($rawStatus) ? $rawStatus : 'all';
         if (! in_array($statusFilter, ['all', ...PetshashtoTaxonomy::SUPPORT_TICKET_STATUSES], true)) {
             $statusFilter = 'all';
         }
@@ -192,12 +193,7 @@ class AdminTicketController extends Controller
         $targetDate = Carbon::createFromFormat('Y-m-d', $validated['appointment_date'])->startOfDay();
 
         DB::transaction(function () use ($request, $appointment, $targetDate, $validated): void {
-            $vetProfile = VetProfile::query()
-                ->where('user_id', $appointment->vet_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $lockedAppointment = Appointment::query()
+            $lockedAppointment = Appointment::with('invoice')
                 ->whereKey($appointment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -206,6 +202,30 @@ class AdminTicketController extends Controller
                 throw ValidationException::withMessages([
                     'action' => 'Only confirmed or in-progress Appointments can be rescheduled.',
                 ]);
+            }
+
+            $vetProfile = VetProfile::query()
+                ->where('user_id', $lockedAppointment->vet_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Re-read inside the transaction in case a concurrent reassignment mutated vet_id before lock acquisition.
+            $lockedAppointment = Appointment::with('invoice')
+                ->whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((int) $vetProfile->user_id !== (int) $lockedAppointment->vet_id) {
+                if (! $lockedAppointment->isActionable()) {
+                    throw ValidationException::withMessages([
+                        'action' => 'Only confirmed or in-progress Appointments can be rescheduled.',
+                    ]);
+                }
+
+                $vetProfile = VetProfile::query()
+                    ->where('user_id', $lockedAppointment->vet_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
             }
 
             $vetProfile->assertScheduleWindowAvailable($targetDate, $validated['time_window'], $lockedAppointment->id);

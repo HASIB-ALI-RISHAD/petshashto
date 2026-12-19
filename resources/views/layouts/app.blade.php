@@ -261,6 +261,8 @@
                     card.remove();
                 }
             }
+        } catch (_err) {
+            // Preserve existing UI state on network/parse failures.
         } finally {
             btn.disabled = false;
         }

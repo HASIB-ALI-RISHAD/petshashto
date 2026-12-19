@@ -97,7 +97,7 @@ class OwnerPetController extends Controller
 
     public function show(Request $request, Pet $pet): View
     {
-        abort_unless($pet->owner_id === Auth::id(), 403);
+        abort_unless((int) $pet->owner_id === (int) Auth::id(), 403);
 
         $pet->load([
             'preventiveRecords.vet',
@@ -115,7 +115,8 @@ class OwnerPetController extends Controller
             ->sortBy('next_due_date')
             ->values();
 
-        $timelineFilter = Pet::normalizeTimelineFilter($request->query('timeline'));
+        $rawTimeline = $request->query('timeline');
+        $timelineFilter = Pet::normalizeTimelineFilter(is_string($rawTimeline) ? $rawTimeline : null);
         $timelineEntries = $pet->unifiedMedicalTimeline($timelineFilter);
 
         return view('owner.pets.show', [
@@ -135,7 +136,7 @@ class OwnerPetController extends Controller
 
     public function update(Request $request, Pet $pet): RedirectResponse
     {
-        abort_unless($pet->owner_id === Auth::id(), 403);
+        abort_unless((int) $pet->owner_id === (int) Auth::id(), 403);
 
         $validated = $this->validatePet($request);
         $photoPath = $pet->photo_path;
@@ -173,7 +174,7 @@ class OwnerPetController extends Controller
 
     public function destroy(Request $request, Pet $pet): RedirectResponse
     {
-        abort_unless($pet->owner_id === Auth::id(), 403);
+        abort_unless((int) $pet->owner_id === (int) Auth::id(), 403);
 
         $petName = $pet->name;
 
@@ -196,10 +197,12 @@ class OwnerPetController extends Controller
             ->with('success', "{$petName} was permanently deleted.");
     }
 
-    public function restore(int $pet): RedirectResponse
+    public function restore(int|string $pet): RedirectResponse
     {
-        $archivedPet = Pet::onlyTrashed()->findOrFail($pet);
-        abort_unless($archivedPet->owner_id === Auth::id(), 403);
+        abort_unless(ctype_digit((string) $pet), 404);
+
+        $archivedPet = Pet::onlyTrashed()->findOrFail((int) $pet);
+        abort_unless((int) $archivedPet->owner_id === (int) Auth::id(), 403);
 
         $archivedPet->restore();
 

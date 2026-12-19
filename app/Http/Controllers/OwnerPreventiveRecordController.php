@@ -14,7 +14,7 @@ class OwnerPreventiveRecordController extends Controller
 {
     public function store(Request $request, Pet $pet): RedirectResponse
     {
-        abort_unless($pet->owner_id === Auth::id(), 403);
+        abort_unless((int) $pet->owner_id === (int) Auth::id(), 403);
 
         $validated = $this->validateRecord($request);
 
@@ -76,7 +76,7 @@ class OwnerPreventiveRecordController extends Controller
         $pet = $record->pet()->withTrashed()->first();
 
         abort_if(
-            ! $pet || $pet->owner_id !== Auth::id() || $pet->trashed() || $record->isVetLogged(),
+            ! $pet || (int) $pet->owner_id !== (int) Auth::id() || $pet->trashed() || $record->isVetLogged(),
             403,
             'Only self-logged Preventive Records on active pets can be modified.'
         );

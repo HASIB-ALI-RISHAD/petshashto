@@ -155,6 +155,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const vetInputs = document.querySelectorAll('.vet-req');
     const oldThana = @json(old('thana_area', 'Dhanmondi'));
 
+    if (!distSelect || !thanaSelect || !vetFields || !ownerWrap) return;
+
     function populateThanas() {
         const dist = distSelect.value;
         const list = districtsMap[dist] || [];

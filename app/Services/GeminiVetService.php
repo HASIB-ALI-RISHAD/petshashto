@@ -281,12 +281,12 @@ class GeminiVetService
                 return null;
             }
 
-            $text = (string) ($response->json('candidates.0.content.parts.0.text') ?? '');
-            if (trim($text) === '') {
+            $rawText = $response->json('candidates.0.content.parts.0.text');
+            if (! is_string($rawText) || trim($rawText) === '') {
                 return null;
             }
 
-            $clean = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($text)) ?? trim($text);
+            $clean = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($rawText)) ?? trim($rawText);
             $decoded = json_decode($clean, true);
 
             return is_array($decoded) ? $decoded : null;
@@ -301,17 +301,29 @@ class GeminiVetService
      */
     private function normalizeTriagePayload(array $raw, string $source): ?array
     {
-        $urgency = strtoupper(trim((string) ($raw['urgency_level'] ?? '')));
+        $rawUrgency = $this->extractScalarString($raw['urgency_level'] ?? null);
+        if (array_key_exists('urgency_level', $raw) && $raw['urgency_level'] !== null && $rawUrgency === null) {
+            return null;
+        }
+        $urgency = strtoupper(trim($rawUrgency ?? ''));
         if (! in_array($urgency, PetshashtoTaxonomy::TRIAGE_LEVELS, true)) {
             $urgency = 'URGENT';
         }
 
-        $headline = $this->sanitizeClinicalText((string) ($raw['headline'] ?? ''));
+        $rawHeadline = $this->extractScalarString($raw['headline'] ?? null);
+        if ($rawHeadline === null) {
+            return null;
+        }
+        $headline = $this->sanitizeClinicalText($rawHeadline);
         if ($headline === '') {
             return null;
         }
 
-        $mode = strtolower(trim((string) ($raw['recommended_mode'] ?? 'clinic')));
+        $rawMode = $this->extractScalarString($raw['recommended_mode'] ?? 'clinic');
+        if ($rawMode === null) {
+            return null;
+        }
+        $mode = strtolower(trim($rawMode));
         if (! in_array($mode, PetshashtoTaxonomy::CONSULT_MODES, true)) {
             $mode = 'clinic';
         }
@@ -342,15 +354,25 @@ class GeminiVetService
      */
     private function normalizeAdvisorPayload(array $raw, string $source): ?array
     {
-        $badge = strtoupper(trim((string) ($raw['verdict_badge'] ?? '')));
+        $rawBadge = $this->extractScalarString($raw['verdict_badge'] ?? null);
+        if (array_key_exists('verdict_badge', $raw) && $raw['verdict_badge'] !== null && $rawBadge === null) {
+            return null;
+        }
+        $badge = strtoupper(trim($rawBadge ?? ''));
         if (! in_array($badge, PetshashtoTaxonomy::AI_ADVISOR_VERDICTS, true)) {
             $badge = 'CAUTION';
         }
 
-        $title = $this->sanitizeClinicalText((string) ($raw['title'] ?? ''));
-        $explanation = $this->sanitizeClinicalText((string) ($raw['species_explanation'] ?? ''));
+        $rawTitle = $this->extractScalarString($raw['title'] ?? null);
+        $rawExplanation = $this->extractScalarString($raw['species_explanation'] ?? null);
+        if ($rawTitle === null || $rawExplanation === null) {
+            return null;
+        }
+
+        $title = $this->sanitizeClinicalText($rawTitle);
+        $explanation = $this->sanitizeClinicalText($rawExplanation);
         $guidance = $this->sanitizeStringList($raw['safe_guidance'] ?? [], 5);
-        $emergency = $this->sanitizeClinicalText((string) ($raw['emergency_note'] ?? ''));
+        $emergency = $this->flattenClinicalText($raw['emergency_note'] ?? '', 3);
 
         if ($title === '' || $explanation === '' || $guidance === []) {
             return null;
@@ -376,43 +398,62 @@ class GeminiVetService
      */
     private function normalizeCopilotPayload(array $raw, string $source): ?array
     {
-        $subjective = $this->sanitizeClinicalText((string) ($raw['soap_subjective'] ?? ''));
-        $objective = $this->sanitizeClinicalText((string) ($raw['soap_objective'] ?? ''));
-        $assessment = $this->sanitizeClinicalText((string) ($raw['soap_assessment'] ?? ''));
-        $plan = $this->sanitizeClinicalText((string) ($raw['soap_plan'] ?? ''));
+        $rawSubjective = $this->extractScalarString($raw['soap_subjective'] ?? null);
+        $rawObjective = $this->extractScalarString($raw['soap_objective'] ?? null);
+        $rawAssessment = $this->extractScalarString($raw['soap_assessment'] ?? null);
+        $rawPlan = $this->extractScalarString($raw['soap_plan'] ?? null);
+
+        if ($rawSubjective === null || $rawObjective === null || $rawAssessment === null || $rawPlan === null) {
+            return null;
+        }
+
+        $subjective = $this->sanitizeClinicalText($rawSubjective);
+        $objective = $this->sanitizeClinicalText($rawObjective);
+        $assessment = $this->sanitizeClinicalText($rawAssessment);
+        $plan = $this->sanitizeClinicalText($rawPlan);
 
         if ($subjective === '' || $objective === '' || $assessment === '' || $plan === '') {
             return null;
         }
 
         $rxItems = [];
-        foreach ((array) ($raw['rx_items'] ?? []) as $row) {
+        $rawRxItems = is_array($raw['rx_items'] ?? null) ? $raw['rx_items'] : [];
+        foreach ($rawRxItems as $row) {
             if (! is_array($row)) {
                 continue;
             }
-            $medicine = $this->sanitizeClinicalText((string) ($row['medicine'] ?? ''));
+            $rawMedicine = $this->extractScalarString($row['medicine'] ?? null);
+            if ($rawMedicine === null) {
+                continue;
+            }
+            $medicine = $this->sanitizeClinicalText($rawMedicine);
             if ($medicine === '') {
                 continue;
             }
             $rxItems[] = [
                 'medicine' => $medicine,
-                'dosage' => $this->sanitizeClinicalText((string) ($row['dosage'] ?? '')),
-                'frequency' => $this->sanitizeClinicalText((string) ($row['frequency'] ?? '')),
-                'duration' => $this->sanitizeClinicalText((string) ($row['duration'] ?? '')),
-                'notes' => $this->sanitizeClinicalText((string) ($row['notes'] ?? '')),
+                'dosage' => $this->sanitizeClinicalText($this->extractScalarString($row['dosage'] ?? '') ?? ''),
+                'frequency' => $this->sanitizeClinicalText($this->extractScalarString($row['frequency'] ?? '') ?? ''),
+                'duration' => $this->sanitizeClinicalText($this->extractScalarString($row['duration'] ?? '') ?? ''),
+                'notes' => $this->sanitizeClinicalText($this->extractScalarString($row['notes'] ?? '') ?? ''),
             ];
         }
 
         $tasks = [];
-        foreach ((array) ($raw['care_plan_tasks'] ?? []) as $row) {
+        $rawTasks = is_array($raw['care_plan_tasks'] ?? null) ? $raw['care_plan_tasks'] : [];
+        foreach ($rawTasks as $row) {
             if (! is_array($row)) {
                 continue;
             }
-            $text = $this->sanitizeClinicalText((string) ($row['task_text'] ?? ''));
+            $rawTaskText = $this->extractScalarString($row['task_text'] ?? null);
+            if ($rawTaskText === null) {
+                continue;
+            }
+            $text = $this->sanitizeClinicalText($rawTaskText);
             if ($text === '') {
                 continue;
             }
-            $time = trim((string) ($row['time_of_day'] ?? 'Anytime'));
+            $time = trim($this->extractScalarString($row['time_of_day'] ?? 'Anytime') ?? 'Anytime');
             if (! in_array($time, PetshashtoTaxonomy::CARE_TASK_TIMES, true)) {
                 $time = 'Anytime';
             }
@@ -422,9 +463,11 @@ class GeminiVetService
             ];
         }
 
+        $rawDays = $raw['care_plan_days'] ?? PetshashtoTaxonomy::CARE_PLAN_DEFAULT_DAYS;
+        $daysInt = is_numeric($rawDays) ? (int) $rawDays : PetshashtoTaxonomy::CARE_PLAN_DEFAULT_DAYS;
         $days = max(
             PetshashtoTaxonomy::CARE_PLAN_MIN_DAYS,
-            min(PetshashtoTaxonomy::CARE_PLAN_MAX_DAYS, (int) ($raw['care_plan_days'] ?? PetshashtoTaxonomy::CARE_PLAN_DEFAULT_DAYS))
+            min(PetshashtoTaxonomy::CARE_PLAN_MAX_DAYS, $daysInt)
         );
 
         $resolvedSource = $source === 'gemini' ? 'gemini' : 'fallback';
@@ -434,11 +477,11 @@ class GeminiVetService
             'soap_objective' => $objective,
             'soap_assessment' => $assessment,
             'soap_plan' => $plan,
-            'safety_warnings' => $this->sanitizeClinicalText((string) ($raw['safety_warnings'] ?? '')),
+            'safety_warnings' => $this->flattenClinicalText($raw['safety_warnings'] ?? '', 6),
             'rx_items' => $rxItems,
             'care_plan_days' => $days,
             'care_plan_tasks' => $tasks,
-            'diet_and_hydration' => $this->sanitizeClinicalText((string) ($raw['diet_and_hydration'] ?? '')),
+            'diet_and_hydration' => $this->flattenClinicalText($raw['diet_and_hydration'] ?? '', 4),
             'red_flags' => $this->sanitizeStringList($raw['red_flags'] ?? [], 8),
             'source' => $resolvedSource,
             'source_label' => $this->sourceLabel($resolvedSource),
@@ -782,6 +825,26 @@ class GeminiVetService
         }
 
         return false;
+    }
+
+    private function extractScalarString(mixed $value): ?string
+    {
+        if (is_string($value) || is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        return null;
+    }
+
+    private function flattenClinicalText(mixed $value, int $limit): string
+    {
+        if (is_array($value)) {
+            return implode(' ', $this->sanitizeStringList($value, $limit));
+        }
+
+        $scalar = $this->extractScalarString($value);
+
+        return $scalar !== null ? $this->sanitizeClinicalText($scalar) : '';
     }
 
     /**

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Throwable;
 
 class VetProfileController extends Controller
 {
@@ -57,7 +58,7 @@ class VetProfileController extends Controller
         $pastAppointments = Appointment::query()
             ->where('vet_id', $user->id)
             ->whereIn('status', ['completed', 'cancelled', 'no_show'])
-            ->with(['pet', 'owner', 'invoice', 'medicalRecord'])
+            ->with(['pet', 'owner', 'invoice'])
             ->orderByDesc('appointment_date')
             ->orderByDesc('id')
             ->limit(25)
@@ -92,13 +93,16 @@ class VetProfileController extends Controller
     {
         $vetProfile = $this->currentVetProfile();
 
+        $districtInput = $request->input('district');
+        $validThanas = is_string($districtInput) ? (PetshashtoTaxonomy::DISTRICTS[$districtInput] ?? []) : [];
+
         $validated = $request->validate([
             'degree' => ['required', 'string', 'max:100'],
             'specialty' => ['required', 'string', 'max:100'],
             'bio' => ['nullable', 'string', 'max:1200'],
             'clinic_name' => ['required', 'string', 'max:150'],
             'district' => ['required', 'string', Rule::in(array_keys(PetshashtoTaxonomy::DISTRICTS))],
-            'thana_area' => ['required', 'string', 'max:80'],
+            'thana_area' => ['required', 'string', 'max:80', Rule::in($validThanas)],
             'clinic_address' => ['required', 'string', 'max:255'],
             'offers_clinic' => ['nullable', 'boolean'],
             'clinic_fee' => ['required', 'integer', 'min:0', 'max:50000'],
@@ -140,50 +144,72 @@ class VetProfileController extends Controller
                 ->withErrors(['available_windows' => 'Please keep at least one Time Window configured.']);
         }
 
-        $photoPath = $vetProfile->photo_path;
-        if ($request->boolean('remove_photo') && $photoPath) {
-            Storage::disk('public')->delete($photoPath);
+        $cleanDays = array_values(array_intersect(
+            PetshashtoTaxonomy::WORKING_DAYS,
+            array_unique($validated['available_days'])
+        ));
+
+        $oldPhotoPath = $vetProfile->photo_path;
+        $newPhotoPath = null;
+        $photoPath = $oldPhotoPath;
+        $deleteOldPhoto = false;
+
+        if ($request->boolean('remove_photo') && $oldPhotoPath) {
             $photoPath = null;
+            $deleteOldPhoto = true;
         }
         if ($request->hasFile('photo')) {
-            if ($photoPath) {
-                Storage::disk('public')->delete($photoPath);
+            $newPhotoPath = $request->file('photo')->store('vets', 'public');
+            $photoPath = $newPhotoPath;
+            if ($oldPhotoPath) {
+                $deleteOldPhoto = true;
             }
-            $photoPath = $request->file('photo')->store('vets', 'public');
         }
 
-        DB::transaction(function () use (
-            $vetProfile,
-            $validated,
-            $offersClinic,
-            $offersOnline,
-            $offersHomeVisit,
-            $cleanWindows,
-            $photoPath
-        ): void {
-            $vetProfile->update([
-                'photo_path' => $photoPath,
-                'degree' => $validated['degree'],
-                'specialty' => $validated['specialty'],
-                'bio' => trim((string) ($validated['bio'] ?? '')) ?: null,
-                'clinic_name' => $validated['clinic_name'],
-                'district' => $validated['district'],
-                'thana_area' => $validated['thana_area'],
-                'clinic_address' => $validated['clinic_address'],
-                'offers_clinic' => $offersClinic,
-                'clinic_fee' => (int) $validated['clinic_fee'],
-                'offers_online' => $offersOnline,
-                'online_fee' => (int) $validated['online_fee'],
-                'offers_home_visit' => $offersHomeVisit,
-                'home_visit_fee' => (int) $validated['home_visit_fee'],
-                'available_days' => implode(',', $validated['available_days']),
-                'available_windows' => $cleanWindows,
-                'slots_per_window' => (int) $validated['slots_per_window'],
-            ]);
+        try {
+            DB::transaction(function () use (
+                $vetProfile,
+                $validated,
+                $offersClinic,
+                $offersOnline,
+                $offersHomeVisit,
+                $cleanDays,
+                $cleanWindows,
+                $photoPath
+            ): void {
+                $vetProfile->update([
+                    'photo_path' => $photoPath,
+                    'degree' => $validated['degree'],
+                    'specialty' => $validated['specialty'],
+                    'bio' => trim((string) ($validated['bio'] ?? '')) ?: null,
+                    'clinic_name' => $validated['clinic_name'],
+                    'district' => $validated['district'],
+                    'thana_area' => $validated['thana_area'],
+                    'clinic_address' => $validated['clinic_address'],
+                    'offers_clinic' => $offersClinic,
+                    'clinic_fee' => (int) $validated['clinic_fee'],
+                    'offers_online' => $offersOnline,
+                    'online_fee' => (int) $validated['online_fee'],
+                    'offers_home_visit' => $offersHomeVisit,
+                    'home_visit_fee' => (int) $validated['home_visit_fee'],
+                    'available_days' => implode(',', $cleanDays),
+                    'available_windows' => $cleanWindows,
+                    'slots_per_window' => (int) $validated['slots_per_window'],
+                ]);
 
-            $vetProfile->syncAcceptedSpecies($validated['accepted_species']);
-            $vetProfile->syncClinicServices($validated['clinic_services'] ?? []);
-        });
+                $vetProfile->syncAcceptedSpecies($validated['accepted_species']);
+                $vetProfile->syncClinicServices($validated['clinic_services'] ?? []);
+            });
+        } catch (Throwable $e) {
+            if ($newPhotoPath) {
+                Storage::disk('public')->delete($newPhotoPath);
+            }
+            throw $e;
+        }
+
+        if ($deleteOldPhoto && $oldPhotoPath && $oldPhotoPath !== $photoPath) {
+            Storage::disk('public')->delete($oldPhotoPath);
+        }
 
         return redirect()
             ->route('vet.settings')

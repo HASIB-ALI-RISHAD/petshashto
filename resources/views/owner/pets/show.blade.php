@@ -42,7 +42,7 @@
             </div>
         </div>
 
-        <form method="POST" action="{{ route('owner.pets.destroy', $pet) }}" onsubmit="return confirm('Delete or archive {{ addslashes($pet->name) }}? Pets with clinical history are safely archived.');">
+        <form method="POST" action="{{ route('owner.pets.destroy', $pet) }}" class="js-confirm-delete-pet" data-confirm-message="Delete or archive {{ $pet->name }}? Pets with clinical history are safely archived.">
             @csrf
             @method('DELETE')
             <button type="submit" class="btn btn-sm ps-btn-outline text-danger">
@@ -236,6 +236,15 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.js-confirm-delete-pet').forEach(function (form) {
+        form.addEventListener('submit', function (event) {
+            const msg = form.dataset.confirmMessage || 'Delete or archive this pet?';
+            if (!window.confirm(msg)) {
+                event.preventDefault();
+            }
+        });
+    });
+
     const topicSelect = document.getElementById('ai-advisor-topic');
     const queryInput = document.getElementById('ai-advisor-query');
     const submitBtn = document.getElementById('ai-advisor-submit');

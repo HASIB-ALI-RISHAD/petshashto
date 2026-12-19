@@ -5,7 +5,7 @@ Petshashto is a full-stack, two-sided veterinary marketplace and longitudinal pe
 - **Course:** BRAC University — CSE 391 (*Programming for the Internet*, Fall 2026)
 - **Author:** Md. Hasib Ali Rishad (`23101389`, Section `01`)
 - **Instructor:** Muhammad Abdur Rahman AdnaN
-- **Stack Highlights:** PHP 8.2 · Laravel 12 · MariaDB 10.4 / MySQL (16-table normalized InnoDB schema) · Bootstrap 5.3 CDN & Vanilla JS (zero Node/Vite build step) · Google Gemini API (`gemini-3.5-flash-lite`) with offline deterministic clinical fallbacks · 48 automated PHPUnit feature tests (`1,079` assertions)
+- **Stack Highlights:** PHP 8.2 · Laravel 12 · MariaDB 10.4 / MySQL (16-table normalized InnoDB schema) · Bootstrap 5.3 CDN & Vanilla JS (zero Node/Vite build step) · Google Gemini API (`gemini-3.5-flash-lite`) with offline deterministic clinical fallbacks · 86 automated PHPUnit feature tests (`1,718` assertions)
 
 ---
 
@@ -128,7 +128,7 @@ petshashto-v2/
 ├── public/images/            # Editorial hero photography
 ├── resources/views/          # Layouts, components, public pages & owner/vet/admin portals
 ├── routes/web.php            # Complete web & AJAX endpoint routing
-└── tests/Feature/            # 12 PHPUnit feature suites (48 tests)
+└── tests/Feature/            # 16 PHPUnit feature suites (86 tests)
 ```
 
 ---
@@ -178,7 +178,7 @@ All seeded accounts share the password **`password`**:
 
 ## Testing & Verification Gates
 
-1. **Automated Feature Test Suite (`48` tests / `1,079` assertions across 12 files, SQLite `:memory:`, offline-safe):**
+1. **Automated Feature Test Suite (`86` tests / `1,718` assertions across 16 files, SQLite `:memory:`, offline-safe):**
    ```powershell
    php artisan test
    ```

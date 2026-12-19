@@ -10,6 +10,8 @@ use App\Models\PromoCodeRedemption;
 use App\Models\VetProfile;
 use App\Services\GeminiVetService;
 use App\Support\PetshashtoTaxonomy;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,7 +41,8 @@ class AppointmentBookingController extends Controller
 
     public function availability(Request $request, VetProfile $vet): JsonResponse
     {
-        $date = $this->parseDateWithinHorizon((string) $request->query('date', ''));
+        $rawDate = $request->query('date', '');
+        $date = is_string($rawDate) ? $this->parseDateWithinHorizon($rawDate) : null;
         if (! $date) {
             return response()->json([
                 'message' => 'Selected date must be a valid YYYY-MM-DD date between today and 30 days ahead.',
@@ -51,12 +54,30 @@ class AppointmentBookingController extends Controller
 
     public function validatePromo(Request $request): JsonResponse
     {
-        $code = PromoCode::normalizeCode((string) $request->input('code', ''));
+        $rawCode = $request->input('code', '');
+        if (! is_string($rawCode)) {
+            return response()->json([
+                'valid' => false,
+                'code' => '',
+                'message' => 'Please enter a valid Promo Code.',
+            ], 422);
+        }
+
+        $code = PromoCode::normalizeCode($rawCode);
         if ($code === '') {
             return response()->json([
                 'valid' => false,
                 'code' => '',
                 'message' => 'Please enter a Promo Code.',
+            ], 422);
+        }
+
+        $rawMode = $request->input('consult_mode', 'clinic');
+        if (! is_string($rawMode)) {
+            return response()->json([
+                'valid' => false,
+                'code' => $code,
+                'message' => 'Invalid Care Mode selected.',
             ], 422);
         }
 
@@ -81,10 +102,11 @@ class AppointmentBookingController extends Controller
         $deposit = PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT;
         $discountAmount = $promo->calculateDepositDiscount($deposit);
 
-        $consultMode = (string) $request->input('consult_mode', 'clinic');
+        $consultMode = $rawMode;
         $onlineVetFee = 0;
-        if ($consultMode === 'online' && $request->filled('vet_profile_id')) {
-            $vetProfile = VetProfile::find((int) $request->input('vet_profile_id'));
+        $rawVetProfileId = $request->input('vet_profile_id');
+        if ($consultMode === 'online' && is_scalar($rawVetProfileId) && $request->filled('vet_profile_id')) {
+            $vetProfile = VetProfile::find((int) $rawVetProfileId);
             if ($vetProfile && $vetProfile->offers_online) {
                 $onlineVetFee = (int) $vetProfile->online_fee;
             }
@@ -119,21 +141,25 @@ class AppointmentBookingController extends Controller
         $today = now()->startOfDay();
         $maxDate = $today->copy()->addDays(PetshashtoTaxonomy::BOOKING_HORIZON_DAYS);
 
-        $requestedDate = $this->parseDateWithinHorizon((string) $request->query('date', ''));
+        $rawDate = $request->query('date', '');
+        $requestedDate = is_string($rawDate) ? $this->parseDateWithinHorizon($rawDate) : null;
         $selectedDate = $requestedDate ?? $vet->firstOpenWorkingDate($today, $maxDate);
 
         $offeredModes = $vet->offeredModes();
-        $requestedMode = (string) $request->query('consult_mode', '');
+        $rawMode = $request->query('consult_mode', '');
+        $requestedMode = is_string($rawMode) ? $rawMode : '';
         $defaultMode = in_array($requestedMode, $offeredModes, true)
             ? $requestedMode
             : ($offeredModes[0] ?? 'clinic');
 
-        $requestedReason = (string) $request->query('visit_reason', '');
+        $rawReason = $request->query('visit_reason', '');
+        $requestedReason = is_string($rawReason) ? $rawReason : '';
         $defaultReason = in_array($requestedReason, PetshashtoTaxonomy::VISIT_REASONS, true)
             ? $requestedReason
             : PetshashtoTaxonomy::VISIT_REASONS[0];
 
-        $selectedPetId = (int) $request->query('pet_id', 0);
+        $rawPetId = $request->query('pet_id', 0);
+        $selectedPetId = is_scalar($rawPetId) ? (int) $rawPetId : 0;
         if (! $pets->contains('id', $selectedPetId)) {
             $accepted = $vet->speciesList();
             $compatiblePet = $pets->first(fn (Pet $pet): bool => in_array($pet->species, $accepted, true));
@@ -202,124 +228,169 @@ class AppointmentBookingController extends Controller
             $request->session()->put($triageSessionKey, $triagePayload);
         }
 
-        $invoice = DB::transaction(function () use ($vet, $pet, $validated, $appointmentDate, $triagePayload): Invoice {
-            $lockedVet = VetProfile::query()
-                ->with(['user', 'acceptedSpecies'])
-                ->whereKey($vet->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        $maxAttempts = 6;
+        $invoice = null;
 
-            if (! $lockedVet->isAcceptingBookings()) {
-                throw ValidationException::withMessages([
-                    'vet' => 'This Veterinarian is currently not accepting new Appointments.',
-                ]);
-            }
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                $invoice = DB::transaction(function () use ($vet, $pet, $validated, $appointmentDate, $triagePayload): Invoice {
+                    $lockedVet = VetProfile::query()
+                        ->with(['user', 'acceptedSpecies'])
+                        ->whereKey($vet->id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
 
-            if (! in_array($pet->species, $lockedVet->speciesList(), true)) {
-                throw ValidationException::withMessages([
-                    'pet_id' => "{$pet->name} ({$pet->species}) is not in this Veterinarian's Accepted Species list.",
-                ]);
-            }
+                    if (! $lockedVet->isAcceptingBookings()) {
+                        throw ValidationException::withMessages([
+                            'vet' => 'This Veterinarian is currently not accepting new Appointments.',
+                        ]);
+                    }
 
-            if (! $lockedVet->offersMode($validated['consult_mode'])) {
-                throw ValidationException::withMessages([
-                    'consult_mode' => 'This Veterinarian does not offer the selected Care Mode.',
-                ]);
-            }
+                    if (! in_array($pet->species, $lockedVet->speciesList(), true)) {
+                        throw ValidationException::withMessages([
+                            'pet_id' => "{$pet->name} ({$pet->species}) is not in this Veterinarian's Accepted Species list.",
+                        ]);
+                    }
 
-            $lockedVet->assertScheduleWindowAvailable($appointmentDate, $validated['time_window']);
+                    if (! $lockedVet->offersMode($validated['consult_mode'])) {
+                        throw ValidationException::withMessages([
+                            'consult_mode' => 'This Veterinarian does not offer the selected Care Mode.',
+                        ]);
+                    }
 
-            $deposit = PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT;
-            $rawPromoCode = PromoCode::normalizeCode((string) ($validated['promo_code'] ?? ''));
-            $lockedPromo = null;
-            $promoDiscount = 0;
+                    $lockedVet->assertScheduleWindowAvailable($appointmentDate, $validated['time_window']);
 
-            if ($rawPromoCode !== '') {
-                $lockedPromo = PromoCode::query()
-                    ->where('code', $rawPromoCode)
-                    ->lockForUpdate()
-                    ->first();
+                    $deposit = PetshashtoTaxonomy::BOOKING_DEPOSIT_BDT;
+                    $rawPromoCode = PromoCode::normalizeCode((string) ($validated['promo_code'] ?? ''));
+                    $lockedPromo = null;
+                    $promoDiscount = 0;
 
-                if (! $lockedPromo) {
-                    throw ValidationException::withMessages([
-                        'promo_code' => 'Invalid Promo Code. Please check the code or clear it before submitting.',
+                    if ($rawPromoCode !== '') {
+                        $lockedPromo = PromoCode::query()
+                            ->where('code', $rawPromoCode)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (! $lockedPromo) {
+                            throw ValidationException::withMessages([
+                                'promo_code' => 'Invalid Promo Code. Please check the code or clear it before submitting.',
+                            ]);
+                        }
+
+                        $redemptionCount = $lockedPromo->redemptions()->count();
+                        $rejection = $lockedPromo->rejectionReasonForUser((int) Auth::id(), $redemptionCount);
+                        if ($rejection !== null) {
+                            throw ValidationException::withMessages([
+                                'promo_code' => $rejection,
+                            ]);
+                        }
+
+                        $promoDiscount = $lockedPromo->calculateDepositDiscount($deposit);
+                    }
+
+                    $vetFee = $lockedVet->feeForMode($validated['consult_mode']);
+                    $split = Invoice::calculateFeeSplit($validated['consult_mode'], $vetFee, $promoDiscount, $deposit);
+                    $onlinePaidAmount = $split['online_paid_amount'];
+                    $dueAtVisitAmount = $split['due_at_visit_amount'];
+
+                    if ($onlinePaidAmount === 0) {
+                        $paymentMethod = PetshashtoTaxonomy::PROMO_WAIVED_PAYMENT_METHOD;
+                    } else {
+                        $requestedMethod = (string) ($validated['payment_method'] ?? '');
+                        if (! in_array($requestedMethod, PetshashtoTaxonomy::PAYMENT_METHODS, true)) {
+                            throw ValidationException::withMessages([
+                                'payment_method' => 'Please select a simulated payment method (bKash, Nagad, or Card).',
+                            ]);
+                        }
+                        $paymentMethod = $requestedMethod;
+                    }
+
+                    $bookingCode = $this->generateUniqueBookingCode();
+                    $onlineMeetingLink = $validated['consult_mode'] === 'online'
+                        ? 'https://meet.petshashto.bd/room/'.strtolower($bookingCode)
+                        : null;
+
+                    $appointment = Appointment::create([
+                        'booking_code' => $bookingCode,
+                        'pet_id' => $pet->id,
+                        'owner_id' => Auth::id(),
+                        'vet_id' => $lockedVet->user_id,
+                        'consult_mode' => $validated['consult_mode'],
+                        'visit_reason' => $validated['visit_reason'],
+                        'appointment_date' => $appointmentDate->toDateString(),
+                        'time_window' => $validated['time_window'],
+                        'symptoms' => trim($validated['symptoms']),
+                        'triage_level' => (string) ($triagePayload['urgency_level'] ?? 'ROUTINE'),
+                        'ai_triage_json' => $triagePayload,
+                        'online_meeting_link' => $onlineMeetingLink,
+                        'status' => 'confirmed',
                     ]);
+
+                    if ($lockedPromo !== null) {
+                        try {
+                            PromoCodeRedemption::create([
+                                'promo_code_id' => $lockedPromo->id,
+                                'user_id' => Auth::id(),
+                                'appointment_id' => $appointment->id,
+                                'discount_amount' => $promoDiscount,
+                                'created_at' => now(),
+                            ]);
+                        } catch (UniqueConstraintViolationException $e) {
+                            throw ValidationException::withMessages([
+                                'promo_code' => 'You have already redeemed this Promo Code on another Appointment.',
+                            ]);
+                        } catch (QueryException $e) {
+                            if ($this->isUniqueConstraintException($e)) {
+                                throw ValidationException::withMessages([
+                                    'promo_code' => 'You have already redeemed this Promo Code on another Appointment.',
+                                ]);
+                            }
+
+                            throw $e;
+                        }
+                    }
+
+                    return Invoice::create([
+                        'invoice_no' => $this->generateUniqueInvoiceNo(),
+                        'appointment_id' => $appointment->id,
+                        'booking_deposit' => $deposit,
+                        'promo_code_id' => $lockedPromo?->id,
+                        'promo_code_snapshot' => $lockedPromo?->code,
+                        'promo_discount' => $promoDiscount,
+                        'vet_fee' => $vetFee,
+                        'online_paid_amount' => $onlinePaidAmount,
+                        'due_at_visit_amount' => $dueAtVisitAmount,
+                        'payment_method' => $paymentMethod,
+                        'payment_status' => 'paid',
+                        'refunded_at' => null,
+                    ]);
+                });
+
+                break;
+            } catch (UniqueConstraintViolationException $e) {
+                if ($this->isCodeOrInvoiceUniqueException($e) && $attempt < $maxAttempts) {
+                    usleep(random_int(15_000, 45_000));
+
+                    continue;
                 }
 
-                $redemptionCount = $lockedPromo->redemptions()->count();
-                $rejection = $lockedPromo->rejectionReasonForUser((int) Auth::id(), $redemptionCount);
-                if ($rejection !== null) {
-                    throw ValidationException::withMessages([
-                        'promo_code' => $rejection,
-                    ]);
+                throw $e;
+            } catch (QueryException $e) {
+                if ($this->isCodeOrInvoiceUniqueException($e) && $attempt < $maxAttempts) {
+                    usleep(random_int(15_000, 45_000));
+
+                    continue;
                 }
 
-                $promoDiscount = $lockedPromo->calculateDepositDiscount($deposit);
-            }
+                if ($this->isTransientLockException($e) && $attempt < $maxAttempts) {
+                    usleep(random_int(15_000, 45_000));
 
-            $vetFee = $lockedVet->feeForMode($validated['consult_mode']);
-            $split = Invoice::calculateFeeSplit($validated['consult_mode'], $vetFee, $promoDiscount, $deposit);
-            $onlinePaidAmount = $split['online_paid_amount'];
-            $dueAtVisitAmount = $split['due_at_visit_amount'];
-
-            if ($onlinePaidAmount === 0) {
-                $paymentMethod = PetshashtoTaxonomy::PROMO_WAIVED_PAYMENT_METHOD;
-            } else {
-                $requestedMethod = (string) ($validated['payment_method'] ?? '');
-                if (! in_array($requestedMethod, PetshashtoTaxonomy::PAYMENT_METHODS, true)) {
-                    throw ValidationException::withMessages([
-                        'payment_method' => 'Please select a simulated payment method (bKash, Nagad, or Card).',
-                    ]);
+                    continue;
                 }
-                $paymentMethod = $requestedMethod;
+
+                throw $e;
             }
-
-            $bookingCode = $this->generateUniqueBookingCode();
-            $onlineMeetingLink = $validated['consult_mode'] === 'online'
-                ? 'https://meet.petshashto.bd/room/'.strtolower($bookingCode)
-                : null;
-
-            $appointment = Appointment::create([
-                'booking_code' => $bookingCode,
-                'pet_id' => $pet->id,
-                'owner_id' => Auth::id(),
-                'vet_id' => $lockedVet->user_id,
-                'consult_mode' => $validated['consult_mode'],
-                'visit_reason' => $validated['visit_reason'],
-                'appointment_date' => $appointmentDate->toDateString(),
-                'time_window' => $validated['time_window'],
-                'symptoms' => trim($validated['symptoms']),
-                'triage_level' => (string) ($triagePayload['urgency_level'] ?? 'ROUTINE'),
-                'ai_triage_json' => $triagePayload,
-                'online_meeting_link' => $onlineMeetingLink,
-                'status' => 'confirmed',
-            ]);
-
-            if ($lockedPromo !== null) {
-                PromoCodeRedemption::create([
-                    'promo_code_id' => $lockedPromo->id,
-                    'user_id' => Auth::id(),
-                    'appointment_id' => $appointment->id,
-                    'discount_amount' => $promoDiscount,
-                    'created_at' => now(),
-                ]);
-            }
-
-            return Invoice::create([
-                'invoice_no' => $this->generateUniqueInvoiceNo(),
-                'appointment_id' => $appointment->id,
-                'booking_deposit' => $deposit,
-                'promo_code_id' => $lockedPromo?->id,
-                'promo_code_snapshot' => $lockedPromo?->code,
-                'promo_discount' => $promoDiscount,
-                'vet_fee' => $vetFee,
-                'online_paid_amount' => $onlinePaidAmount,
-                'due_at_visit_amount' => $dueAtVisitAmount,
-                'payment_method' => $paymentMethod,
-                'payment_status' => 'paid',
-                'refunded_at' => null,
-            ]);
-        });
+        }
 
         $request->session()->forget($triageSessionKey);
 
@@ -413,5 +484,47 @@ class AppointmentBookingController extends Controller
         } while (Invoice::where('invoice_no', $number)->exists());
 
         return $number;
+    }
+
+    private function isUniqueConstraintException(QueryException $e): bool
+    {
+        if ($e instanceof UniqueConstraintViolationException) {
+            return true;
+        }
+
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        $message = strtolower($e->getMessage());
+
+        return in_array($driverCode, [1062, 2067], true)
+            || ($sqlState === '23000' && (str_contains($message, 'unique constraint') || str_contains($message, 'duplicate entry')));
+    }
+
+    private function isCodeOrInvoiceUniqueException(QueryException $e): bool
+    {
+        if (! $this->isUniqueConstraintException($e)) {
+            return false;
+        }
+
+        $message = strtolower($e->getMessage());
+
+        return str_contains($message, 'booking_code')
+            || str_contains($message, 'invoice_no')
+            || str_contains($message, 'appointments_booking_code_unique')
+            || str_contains($message, 'invoices_invoice_no_unique');
+    }
+
+    private function isTransientLockException(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        $message = strtolower($e->getMessage());
+
+        return $sqlState === '40001'
+            || in_array($driverCode, [5, 6, 1205, 1213], true)
+            || str_contains($message, 'database is locked')
+            || str_contains($message, 'database table is locked')
+            || str_contains($message, 'deadlock')
+            || str_contains($message, 'lock wait timeout');
     }
 }

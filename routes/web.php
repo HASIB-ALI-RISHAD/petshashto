@@ -44,7 +44,7 @@ Route::middleware(['auth', 'role:owner'])
         Route::get('/pets/{pet}', [OwnerPetController::class, 'show'])->name('pets.show');
         Route::put('/pets/{pet}', [OwnerPetController::class, 'update'])->name('pets.update');
         Route::delete('/pets/{pet}', [OwnerPetController::class, 'destroy'])->name('pets.destroy');
-        Route::post('/pets/{pet}/restore', [OwnerPetController::class, 'restore'])->name('pets.restore');
+        Route::post('/pets/{pet}/restore', [OwnerPetController::class, 'restore'])->whereNumber('pet')->name('pets.restore');
         Route::post('/pets/{pet}/preventive-records', [OwnerPreventiveRecordController::class, 'store'])->name('pets.preventive-records.store');
         Route::put('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'update'])->name('preventive-records.update');
         Route::delete('/preventive-records/{record}', [OwnerPreventiveRecordController::class, 'destroy'])->name('preventive-records.destroy');

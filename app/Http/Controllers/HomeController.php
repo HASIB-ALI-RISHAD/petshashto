@@ -13,13 +13,13 @@ class HomeController extends Controller
 {
     public function index(Request $request): View
     {
-        $district = trim((string) $request->query('district', ''));
-        $thana = trim((string) $request->query('thana_area', ''));
-        $species = trim((string) $request->query('species', ''));
-        $mode = trim((string) $request->query('mode', ''));
-        $service = trim((string) $request->query('service', ''));
-        $keyword = trim((string) $request->query('q', ''));
-        $sort = trim((string) $request->query('sort', 'rating'));
+        $district = $this->stringQuery($request, 'district');
+        $thana = $this->stringQuery($request, 'thana_area');
+        $species = $this->stringQuery($request, 'species');
+        $mode = $this->stringQuery($request, 'mode');
+        $service = $this->stringQuery($request, 'service');
+        $keyword = $this->stringQuery($request, 'q');
+        $sort = $this->stringQuery($request, 'sort', 'rating');
         if (! in_array($sort, PetshashtoTaxonomy::DIRECTORY_SORTS, true)) {
             $sort = 'rating';
         }
@@ -207,6 +207,13 @@ class HomeController extends Controller
             'reviewCount' => $reviewCount,
             'averageRating' => $averageRating,
         ]);
+    }
+
+    private function stringQuery(Request $request, string $key, string $default = ''): string
+    {
+        $value = $request->query($key, $default);
+
+        return is_string($value) ? trim($value) : $default;
     }
 
     private function isAuthenticatedOwner(): bool
